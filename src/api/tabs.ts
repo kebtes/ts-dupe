@@ -67,6 +67,7 @@ export interface ContentDescriptionItem {
 
 export interface ContentDescriptionDraftData {
   title?: string;
+  content_type?: 'PDF' | 'LINK' | 'VIDEO';
   description?: string;
   contents?: ContentDescriptionItem[];
 }
@@ -398,8 +399,8 @@ export async function generateTabDraft<T = any>(
 ): Promise<TabDraftResponse<T>> {
   try {
     const controller = new AbortController();
-    // Allow up to 120 seconds for backend LLM generation
-    const timeoutId = setTimeout(() => controller.abort(), 120000);
+    // Allow up to 300 seconds (5 min) for multi-step backend LLM generation
+    const timeoutId = setTimeout(() => controller.abort(), 300000);
 
     const finalTrainingId = trainingId?.trim() || 'd734b694-0802-4a4a-8a51-eaa693a10abd';
     const payload: Record<string, any> = {
@@ -447,9 +448,11 @@ export async function generateTabDraft<T = any>(
     LOCAL_DRAFT_CACHE[`${tab}-${trainingId}`] = result;
     return result;
   } catch (err: any) {
+    if (err.name === 'AbortError') {
+      throw new Error(`Generation timed out after 5 minutes for '${tab}'. Please try again.`);
+    }
     // If backend is not running (e.g. Failed to fetch / Connection refused), simulate realistic response
     if (
-      err.name === 'AbortError' ||
       err.message?.includes('Failed to fetch') ||
       err.message?.includes('NetworkError') ||
       err.message?.includes('Could not connect')
@@ -543,7 +546,7 @@ export async function sendDesignerCopilotTurn(
   const finalTrainingId = req.training_id?.trim() || 'd734b694-0802-4a4a-8a51-eaa693a10abd';
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 120000);
+    const timeoutId = setTimeout(() => controller.abort(), 300000);
 
     const response = await fetch(`${API_BASE}/v1/training-tabs/copilot`, {
       method: 'POST',
@@ -569,9 +572,11 @@ export async function sendDesignerCopilotTurn(
 
     return await response.json();
   } catch (err: any) {
+    if (err.name === 'AbortError') {
+      throw new Error('Copilot request timed out after 5 minutes. Please try again.');
+    }
     // If backend is offline or network fails, provide client fallback
     if (
-      err.name === 'AbortError' ||
       err.message?.includes('Failed to fetch') ||
       err.message?.includes('NetworkError') ||
       err.message?.includes('Could not connect')

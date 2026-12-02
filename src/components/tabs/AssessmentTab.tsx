@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { TrainingData } from '../../types';
-import { Plus, MoreVertical, Eye, CheckCircle2, Sparkles, RefreshCw, HelpCircle } from 'lucide-react';
+import { Plus, MoreVertical, Eye, CheckCircle2, Sparkles, RefreshCw, HelpCircle, X } from 'lucide-react';
 import { generateTabDraft, getCachedDraft, TabDraftResponse, AssessmentDraftData } from '../../api/tabs';
 import { AiDraftCard, AiErrorBanner } from '../ui/AiDraftCard';
 
@@ -18,6 +18,7 @@ export const AssessmentTab: React.FC<AssessmentTabProps> = ({
   onDismissDraft,
 }) => {
   const [assessments, setAssessments] = useState(data.assessments || []);
+  const [viewingAssessment, setViewingAssessment] = useState<any | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [name, setName] = useState('');
   const [target, setTarget] = useState('INDIVIDUAL');
@@ -28,6 +29,10 @@ export const AssessmentTab: React.FC<AssessmentTabProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const trainingId = data.training?.id || 'd734b694-0802-4a4a-8a51-eaa693a10abd';
+
+  React.useEffect(() => {
+    setAssessments(data.assessments || []);
+  }, [data.assessments]);
 
   // Sync draft from Copilot
   useEffect(() => {
@@ -189,9 +194,10 @@ export const AssessmentTab: React.FC<AssessmentTabProps> = ({
           onRegenerate={handleGenerate}
         >
           {aiDraft.data.sections ? (
-            <div className="space-y-4 max-h-[380px] overflow-y-auto pr-2">
+            <div className="space-y-4">
               <p className="text-xs text-gray-500">
-                The AI generated assessment sections containing modular evaluation items:
+                The AI generated {aiDraft.data.sections.length} assessment section(s) (
+                {aiDraft.data.sections.reduce((acc, s) => acc + (s.questions?.length || 0), 0)} total questions):
               </p>
               {aiDraft.data.sections.map((sec, sIdx) => (
                 <div key={sIdx} className="border border-indigo-100 rounded-lg p-3 bg-white space-y-3">
@@ -322,7 +328,15 @@ export const AssessmentTab: React.FC<AssessmentTabProps> = ({
                 key={item.id}
                 className="hover:bg-gray-50/70 transition-colors duration-150"
               >
-                <td className="py-4 px-5 font-semibold text-gray-900 max-w-xs">{item.name}</td>
+                <td className="py-4 px-5 font-semibold text-gray-900 max-w-xs">
+                  <button
+                    type="button"
+                    onClick={() => setViewingAssessment(item)}
+                    className="text-left hover:text-brand hover:underline transition-colors"
+                  >
+                    {item.name}
+                  </button>
+                </td>
                 <td className="py-4 px-5 text-gray-600 whitespace-nowrap">
                   <div className="flex flex-col">
                     <span className="font-medium text-gray-900">
@@ -356,7 +370,9 @@ export const AssessmentTab: React.FC<AssessmentTabProps> = ({
                 <td className="py-4 px-5 text-right whitespace-nowrap">
                   <div className="flex items-center justify-end gap-1">
                     <button
+                      type="button"
                       title="View assessment"
+                      onClick={() => setViewingAssessment(item)}
                       className="p-1.5 text-gray-400 hover:text-brand hover:bg-blue-50 rounded transition-colors"
                     >
                       <Eye className="w-4 h-4" />
@@ -442,6 +458,93 @@ export const AssessmentTab: React.FC<AssessmentTabProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* View Assessment Details Modal */}
+      {viewingAssessment && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div className="flex justify-between items-center px-6 py-4 border-b border-gray-200 bg-gray-50">
+              <div>
+                <h3 className="text-base font-bold text-gray-900">
+                  {viewingAssessment.mcqDetails?.sectionTitle || viewingAssessment.name}
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Weight: {viewingAssessment.weight || 0}% • Status: {viewingAssessment.approvalStatus || 'APPROVED'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingAssessment(null)}
+                className="text-gray-400 hover:text-gray-600 p-1 rounded"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto space-y-4">
+              {viewingAssessment.mcqDetails ? (
+                <div className="space-y-3">
+                  <div className="flex items-start gap-2">
+                    <HelpCircle className="w-5 h-5 text-indigo-600 shrink-0 mt-0.5" />
+                    <p className="font-semibold text-gray-900 text-sm">
+                      {viewingAssessment.mcqDetails.prompt || viewingAssessment.mcqDetails.question}
+                    </p>
+                  </div>
+                  <div className="space-y-2 pl-7">
+                    {(viewingAssessment.mcqDetails.options || []).map((opt: any, oi: number) => {
+                      const text = typeof opt === 'string' ? opt : opt.text;
+                      const isCorrect =
+                        typeof opt === 'object' && opt.is_correct !== undefined
+                          ? opt.is_correct
+                          : viewingAssessment.mcqDetails.correct_answer === text;
+                      const rationale = typeof opt === 'object' ? opt.rationale : null;
+                      return (
+                        <div
+                          key={oi}
+                          className={`p-3 rounded-lg border text-sm ${
+                            isCorrect
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-medium'
+                              : 'bg-gray-50 border-gray-200 text-gray-700'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span>{text}</span>
+                            {isCorrect && (
+                              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded shrink-0">
+                                CORRECT
+                              </span>
+                            )}
+                          </div>
+                          {rationale && (
+                            <p className="text-xs text-gray-600 mt-1 italic">
+                              Rationale: {rationale}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="text-sm text-gray-600 space-y-2">
+                  <p><strong>Name:</strong> {viewingAssessment.name}</p>
+                  <p><strong>Type:</strong> {viewingAssessment.type}</p>
+                  <p><strong>Target:</strong> {viewingAssessment.target}</p>
+                  <p><strong>Weight:</strong> {viewingAssessment.weight || 0}%</p>
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end px-6 py-3 border-t border-gray-200 bg-gray-50">
+              <button
+                type="button"
+                onClick={() => setViewingAssessment(null)}
+                className="px-4 py-2 rounded-md border border-gray-300 text-sm font-medium text-gray-700 hover:bg-white"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

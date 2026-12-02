@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { MOCK_TRAINING_DATA } from './data/mockData';
 import type { TabType } from './types';
 import { Header } from './components/Header';
@@ -11,12 +11,54 @@ import { SurveyTab } from './components/tabs/SurveyTab';
 import { AssessmentTab } from './components/tabs/AssessmentTab';
 import { ContentTab } from './components/tabs/ContentTab';
 import { CurriculumCopilot } from './components/assistant/CurriculumCopilot';
+import { NewTrainingModal } from './components/NewTrainingModal';
+import {
+  getTrainingDetail,
+  listTrainings,
+  saveTrainingModules,
+  type TrainingSummary,
+} from './api/trainings';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [data, setData] = useState(MOCK_TRAINING_DATA as any);
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
   const [suggestedDrafts, setSuggestedDrafts] = useState<Record<string, any>>({});
+  const [trainings, setTrainings] = useState<TrainingSummary[]>([]);
+  const [isNewTrainingOpen, setIsNewTrainingOpen] = useState(false);
+
+  useEffect(() => {
+    listTrainings()
+      .then((items) => setTrainings(items))
+      .catch(() => {
+        // Keep mock training when backend/DB is offline
+      });
+  }, []);
+
+  const handleSelectTraining = async (trainingId: string) => {
+    try {
+      const loaded = await getTrainingDetail(trainingId);
+      setData(loaded);
+      setSuggestedDrafts({});
+      setActiveTab('overview');
+    } catch (err) {
+      console.error('Failed to switch training:', err);
+    }
+  };
+
+  const handleTrainingCreated = (createdData: any) => {
+    setData(createdData);
+    setSuggestedDrafts({});
+    setActiveTab('overview');
+    const summary: TrainingSummary = {
+      id: createdData.training.id,
+      title: createdData.training.title,
+      delivery_method: createdData.training.deliveryMethod || 'BLENDED',
+      duration: createdData.training.duration,
+      duration_type: createdData.training.durationType || 'WEEKS',
+    };
+    setTrainings((prev) => [summary, ...prev.filter((t) => t.id !== summary.id)]);
+  };
 
   const handleApplyDraftToCanvas = (tab: string, updatedDraft: any) => {
     const cleanTab = tab.replace('_', '-');
@@ -34,6 +76,23 @@ export function App() {
         lessons: m.lessons || [],
       }));
       setData((prev: any) => ({ ...prev, modules: converted }));
+      const tid = data?.training?.id;
+      if (tid) {
+        saveTrainingModules(tid, converted)
+          .then((persisted) => {
+            if (persisted && persisted.length > 0) {
+              const merged = persisted.map((pm: any, idx: number) => ({
+                ...converted[idx],
+                ...pm,
+                trainingTag: { name: 'Saved' },
+              }));
+              setData((prev: any) => ({ ...prev, modules: merged }));
+            }
+          })
+          .catch((err) => {
+            console.warn('Could not persist modules to DB:', err);
+          });
+      }
     } else if (cleanTab === 'survey' && (updatedDraft.sections || updatedDraft.questions)) {
       const rawSections = updatedDraft.sections || (updatedDraft.questions ? [{ title: 'Learner Experience Feedback', questions: updatedDraft.questions }] : []);
       const converted = rawSections.map((sec: any, idx: number) => ({
@@ -51,13 +110,58 @@ export function App() {
         })),
       }));
       setData((prev: any) => ({ ...prev, surveys: converted }));
-    } else if (cleanTab === 'assessment' && updatedDraft.sections) {
-      setData((prev: any) => ({ ...prev, assessments: updatedDraft.sections }));
+    } else if (cleanTab === 'assessment' && (updatedDraft.sections || updatedDraft.questions)) {
+      const allQuestions: any[] = [];
+      if (Array.isArray(updatedDraft.sections)) {
+        updatedDraft.sections.forEach((sec: any) => {
+          (sec.questions || []).forEach((q: any) => {
+            allQuestions.push({ ...q, sectionTitle: sec.title });
+          });
+        });
+      } else if (Array.isArray(updatedDraft.questions)) {
+        allQuestions.push(...updatedDraft.questions);
+      }
+      const converted = allQuestions.map((q: any, idx: number) => {
+        const promptText = q.prompt || q.question || `Question ${idx + 1}`;
+        return {
+          id: `ass-ai-${idx}-${Date.now()}`,
+          name: `AI Quiz: ${promptText.slice(0, 60)}${promptText.length > 60 ? '...' : ''}`,
+          type: q.type || 'MCQ_QUIZ',
+          target: 'INDIVIDUAL',
+          weight: q.weight || Math.round(100 / (allQuestions.length || 1)),
+          assignedTo: 'All Cohorts',
+          cohort: 'Residency Cohort 1',
+          approvalStatus: 'APPROVED',
+          mcqDetails: q,
+        };
+      });
+      setData((prev: any) => ({ ...prev, assessments: converted }));
     } else if (cleanTab === 'training-profile' && updatedDraft.scope) {
       setData((prev: any) => ({
         ...prev,
         trainingProfile: { ...prev.trainingProfile, scope: updatedDraft.scope },
       }));
+    }
+  };
+
+  const handleModuleDataUpdate = (updatedData: any) => {
+    setData(updatedData);
+    const tid = updatedData?.training?.id;
+    const mods = updatedData?.modules;
+    if (tid && Array.isArray(mods) && mods.length > 0) {
+      saveTrainingModules(tid, mods)
+        .then((persisted) => {
+          if (persisted && persisted.length > 0) {
+            const merged = persisted.map((pm: any, idx: number) => ({
+              ...mods[idx],
+              ...pm,
+            }));
+            setData((prev: any) => ({ ...prev, modules: merged }));
+          }
+        })
+        .catch((err) => {
+          console.warn('Could not persist modules to DB:', err);
+        });
     }
   };
 
@@ -80,7 +184,7 @@ export function App() {
         return (
           <ModuleTab
             data={data}
-            onUpdateData={setData}
+            onUpdateData={handleModuleDataUpdate}
             onOpenCopilot={() => setIsCopilotOpen(true)}
             suggestedDraft={suggestedDrafts['module']}
             onDismissDraft={() => setSuggestedDrafts((prev) => ({ ...prev, module: null }))}
@@ -117,6 +221,10 @@ export function App() {
         {/* Top Header */}
         <Header
           title={data.training.title}
+          trainings={trainings}
+          currentTrainingId={data.training.id}
+          onSelectTraining={handleSelectTraining}
+          onOpenNewTraining={() => setIsNewTrainingOpen(true)}
           onBack={() => {
             console.log('Back clicked');
           }}
@@ -138,6 +246,13 @@ export function App() {
         isOpen={isCopilotOpen}
         onToggleOpen={setIsCopilotOpen}
         onApplyDraftToCanvas={handleApplyDraftToCanvas}
+      />
+
+      {/* Create New Training Modal */}
+      <NewTrainingModal
+        isOpen={isNewTrainingOpen}
+        onClose={() => setIsNewTrainingOpen(false)}
+        onCreated={handleTrainingCreated}
       />
     </div>
   );

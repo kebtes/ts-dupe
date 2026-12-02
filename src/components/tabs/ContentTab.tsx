@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { TrainingData } from '../../types';
 import { Plus, Search, FileText, ExternalLink, CheckCircle, Clock, Sparkles, RefreshCw } from 'lucide-react';
 import { generateTabDraft, ContentDescriptionDraftData } from '../../api/tabs';
+import { saveTrainingContent } from '../../api/trainings';
 
 interface ContentTabProps {
   data: TrainingData;
@@ -19,6 +20,7 @@ export const ContentTab: React.FC<ContentTabProps> = ({ data, onUpdateData }) =>
   const [selectedModuleId, setSelectedModuleId] = useState<string>(
     data.modules?.[0]?.id || data.modules?.[0]?.name || ''
   );
+  const [selectedLessonId, setSelectedLessonId] = useState<string>('');
 
   const [isModalGenerating, setIsModalGenerating] = useState(false);
   const [modalAiError, setModalAiError] = useState<string | null>(null);
@@ -62,15 +64,40 @@ export const ContentTab: React.FC<ContentTabProps> = ({ data, onUpdateData }) =>
     );
   };
 
-  const fetchModuleSuggestion = async (targetId: string) => {
+  const getModuleLessons = (mod: any): any[] => {
+    if (!mod) return [];
+    if (Array.isArray(mod.lessons) && mod.lessons.length > 0) {
+      return mod.lessons;
+    }
+    if (Array.isArray(mod.topics)) {
+      return mod.topics.flatMap((t: any) => (Array.isArray(t.lessons) ? t.lessons : []));
+    }
+    return [];
+  };
+
+  const getTargetLesson = (mod: any, lessonId: string) => {
+    if (!lessonId) return null;
+    const lessons = getModuleLessons(mod);
+    return (
+      lessons.find(
+        (l: any, idx: number) =>
+          String(l.id ?? `les-${idx}`) === String(lessonId) ||
+          l.title === lessonId ||
+          l.name === lessonId
+      ) || null
+    );
+  };
+
+  const fetchModuleSuggestion = async (targetId: string, lessonId: string = '') => {
     const targetMod = getTargetModule(targetId);
     if (!targetMod) return;
+    const targetLes = getTargetLesson(targetMod, lessonId);
 
     const requestId = ++activeRequestRef.current;
     setIsModalGenerating(true);
     setModalAiError(null);
     setHasAiSuggested(false);
-    // Clear previous inputs so the user sees fresh generation for the selected module
+    // Clear previous inputs so the user sees fresh generation for the selected target
     setNewName('');
     setNewDesc('');
 
@@ -79,16 +106,26 @@ export const ContentTab: React.FC<ContentTabProps> = ({ data, onUpdateData }) =>
       const modTitle = targetMod.title || targetMod.name || 'Module';
       const modDesc = targetMod.description || '';
 
+      const targetPayload = targetLes
+        ? {
+            kind: 'lesson',
+            id: targetLes.id || lessonId,
+            title: targetLes.title || targetLes.name || 'Lesson',
+            name: targetLes.title || targetLes.name || 'Lesson',
+            description: targetLes.objective || targetLes.description || '',
+          }
+        : {
+            kind: 'module',
+            id: modId,
+            title: modTitle,
+            name: modTitle,
+            description: modDesc,
+          };
+
       const response = await generateTabDraft<ContentDescriptionDraftData>(
         'content-description',
         trainingId,
-        {
-          kind: 'module',
-          id: modId,
-          title: modTitle,
-          name: modTitle,
-          description: modDesc,
-        }
+        targetPayload
       );
 
       // Discard stale out-of-order response if user picked another module
@@ -99,6 +136,13 @@ export const ContentTab: React.FC<ContentTabProps> = ({ data, onUpdateData }) =>
           setNewName(response.data.title);
         } else {
           setNewName(`${modTitle} Resource Guide`);
+        }
+        if (
+          response.data.content_type === 'PDF' ||
+          response.data.content_type === 'LINK' ||
+          response.data.content_type === 'VIDEO'
+        ) {
+          setNewType(response.data.content_type);
         }
         if (response.data.description) {
           setNewDesc(response.data.description);
@@ -128,13 +172,14 @@ export const ContentTab: React.FC<ContentTabProps> = ({ data, onUpdateData }) =>
     }
     const chosenId = target?.id || target?.name || target?.title || '';
     setSelectedModuleId(chosenId);
+    setSelectedLessonId('');
     setNewName('');
     setNewDesc('');
     setHasAiSuggested(false);
     setModalAiError(null);
     setIsAddOpen(true);
     if (chosenId) {
-      fetchModuleSuggestion(chosenId);
+      fetchModuleSuggestion(chosenId, '');
     }
   };
 
@@ -148,7 +193,14 @@ export const ContentTab: React.FC<ContentTabProps> = ({ data, onUpdateData }) =>
   const handleModuleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const selected = e.target.value;
     setSelectedModuleId(selected);
-    fetchModuleSuggestion(selected);
+    setSelectedLessonId('');
+    fetchModuleSuggestion(selected, '');
+  };
+
+  const handleLessonChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const lessonId = e.target.value;
+    setSelectedLessonId(lessonId);
+    fetchModuleSuggestion(selectedModuleId, lessonId);
   };
 
   const handleAddContent = (e: React.FormEvent) => {
@@ -157,15 +209,18 @@ export const ContentTab: React.FC<ContentTabProps> = ({ data, onUpdateData }) =>
 
     const targetMod = getTargetModule(selectedModuleId);
     const modDisplayName = targetMod?.name || targetMod?.title || 'General';
+    const targetLes = getTargetLesson(targetMod, selectedLessonId);
+    const lesDisplayName = targetLes?.title || targetLes?.name;
 
     const newContent = {
       id: `content-${Date.now()}`,
       name: newName,
       description: newDesc,
-      contentLevel: 'MODULE',
+      contentLevel: targetLes ? 'LESSON' : 'MODULE',
       contentFileType: newType,
       contentStatus: 'PENDING',
       moduleName: modDisplayName,
+      ...(lesDisplayName ? { lessonName: lesDisplayName } : {}),
       contentDeveloper: {
         email: 'developer@gheero.et',
         role: { name: 'ROLE_CONTENT_DEVELOPER', colorCode: '#Content Developer' },
@@ -175,6 +230,18 @@ export const ContentTab: React.FC<ContentTabProps> = ({ data, onUpdateData }) =>
     setContents(updated);
     if (onUpdateData) {
       onUpdateData({ ...data, contents: updated });
+    }
+    if (trainingId) {
+      saveTrainingContent(trainingId, {
+        name: newName.trim(),
+        description: newDesc.trim(),
+        file_type: (newType as 'PDF' | 'LINK' | 'VIDEO') || 'PDF',
+        level: targetLes ? 'LESSON' : 'MODULE',
+        module_id: targetMod?.id ? String(targetMod.id) : undefined,
+        lesson_id: targetLes?.id ? String(targetLes.id) : undefined,
+      }).catch((err) => {
+        console.warn('Could not persist content to DB:', err);
+      });
     }
     setNewName('');
     setNewDesc('');
@@ -280,6 +347,11 @@ export const ContentTab: React.FC<ContentTabProps> = ({ data, onUpdateData }) =>
               {item.moduleName && (
                 <p className="text-xs font-medium text-brand">
                   Module: <span className="text-gray-700">{item.moduleName}</span>
+                  {(item as any).lessonName && (
+                    <>
+                      {' '}• Lesson: <span className="text-gray-700">{(item as any).lessonName}</span>
+                    </>
+                  )}
                 </p>
               )}
 
@@ -364,6 +436,39 @@ export const ContentTab: React.FC<ContentTabProps> = ({ data, onUpdateData }) =>
                 </select>
               </div>
 
+              {/* Lesson selector (populated from selected module's lessons) */}
+              {(() => {
+                const modLessons = getModuleLessons(getTargetModule(selectedModuleId));
+                return (
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-1">
+                      Target Lesson (Optional)
+                    </label>
+                    <select
+                      value={selectedLessonId}
+                      onChange={handleLessonChange}
+                      disabled={modLessons.length === 0}
+                      className="w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-brand border-[#CED4DA] bg-white disabled:bg-gray-50 disabled:text-gray-400"
+                    >
+                      <option value="">
+                        {modLessons.length > 0
+                          ? 'Whole Module (General)'
+                          : 'No lessons recorded for this module'}
+                      </option>
+                      {modLessons.map((les: any, idx: number) => {
+                        const val = String(les.id ?? `les-${idx}`);
+                        const label = les.title || les.name || `Lesson ${idx + 1}`;
+                        return (
+                          <option key={val} value={val}>
+                            {label}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                );
+              })()}
+
               {/* Status / feedback banners */}
               {isModalGenerating && (
                 <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-lg flex items-center gap-2.5 text-xs text-indigo-700 animate-pulse">
@@ -371,9 +476,11 @@ export const ContentTab: React.FC<ContentTabProps> = ({ data, onUpdateData }) =>
                   <span>
                     AI is crafting a title and description for{' '}
                     <strong>
-                      {getTargetModule(selectedModuleId)?.title ||
+                      {getTargetLesson(getTargetModule(selectedModuleId), selectedLessonId)?.title ||
+                       getTargetLesson(getTargetModule(selectedModuleId), selectedLessonId)?.name ||
+                       getTargetModule(selectedModuleId)?.title ||
                        getTargetModule(selectedModuleId)?.name ||
-                       'selected module'}
+                       'selected target'}
                     </strong>
                     ...
                   </span>
@@ -385,7 +492,7 @@ export const ContentTab: React.FC<ContentTabProps> = ({ data, onUpdateData }) =>
                   <span>{modalAiError}</span>
                   <button
                     type="button"
-                    onClick={() => fetchModuleSuggestion(selectedModuleId)}
+                    onClick={() => fetchModuleSuggestion(selectedModuleId, selectedLessonId)}
                     className="underline font-semibold ml-2 text-red-700"
                   >
                     Retry
@@ -399,9 +506,11 @@ export const ContentTab: React.FC<ContentTabProps> = ({ data, onUpdateData }) =>
                   <span>
                     AI suggested title &amp; description applied for{' '}
                     <strong>
-                      {getTargetModule(selectedModuleId)?.title ||
+                      {getTargetLesson(getTargetModule(selectedModuleId), selectedLessonId)?.title ||
+                       getTargetLesson(getTargetModule(selectedModuleId), selectedLessonId)?.name ||
+                       getTargetModule(selectedModuleId)?.title ||
                        getTargetModule(selectedModuleId)?.name ||
-                       'this module'}
+                       'this target'}
                     </strong>
                     . You can edit them below.
                   </span>
