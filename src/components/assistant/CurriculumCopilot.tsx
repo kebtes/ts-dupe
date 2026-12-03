@@ -66,9 +66,18 @@ const TAB_QUICK_CHIPS: Record<string, string[]> = {
     '📑 Reference reading guide',
   ],
   training_profile: [
-    '🎯 Set 80% attendance requirement',
-    '💼 Enterprise-ready applied engineering',
-    '🚀 Fast-track foundational skills',
+    '✨ Populate Training Profile from overview',
+    '🔄 Refresh every profile field',
+    '🎯 Populate both profiles',
+    '🔎 Review both profiles for gaps',
+    '💼 Explain what is still missing',
+  ],
+  audience_profile: [
+    '✨ Populate Audience Profile from overview',
+    '🎓 Adapt the audience for university students',
+    '🧠 Suggest learner backgrounds and prior knowledge',
+    '🎯 Populate both profiles',
+    '🔎 Review both profiles for gaps',
   ],
 };
 
@@ -78,6 +87,17 @@ const GENERATION_STAGES = [
   '📝 Calibrating deliverables, questions & rubrics...',
   '🛡️ Validating schema compliance and syncing canvas...',
 ];
+
+const draftTrainingProfile = (draft: any) =>
+  draft?.training_profile ||
+  (draft && (draft.scope || draft.keywords) && !draft.audience_profile ? draft : null);
+
+const draftAudienceProfile = (draft: any) =>
+  draft?.audience_profile ||
+  (draft && draft.learner_level && !draft.training_profile ? draft : null);
+
+const draftStringList = (value: any): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 
 export const CurriculumCopilot: React.FC<CurriculumCopilotProps> = ({
   activeTab,
@@ -103,6 +123,10 @@ export const CurriculumCopilot: React.FC<CurriculumCopilotProps> = ({
 
   // Convert TabType to backend clean tab string
   const backendTabName = activeTab.replace('_', '-');
+  const isProfileTab =
+    backendTabName === 'training-profile' ||
+    backendTabName === 'audience-profile' ||
+    backendTabName === 'profiles';
   const currentChips = TAB_QUICK_CHIPS[activeTab] || TAB_QUICK_CHIPS.module;
   const storageKey = `copilot_chat_${trainingId}_${activeTab}`;
 
@@ -192,6 +216,11 @@ export const CurriculumCopilot: React.FC<CurriculumCopilotProps> = ({
     }
   };
 
+  const namesOf = (items: any[] | undefined): string[] =>
+    (items || [])
+      .map((item) => (typeof item === 'string' ? item : item?.name))
+      .filter(Boolean) as string[];
+
   const handleSendTurn = async (userText?: string, selectedOptionId?: string) => {
     const text = (userText || inputValue).trim();
     if (!text && !selectedOptionId) return;
@@ -225,8 +254,56 @@ export const CurriculumCopilot: React.FC<CurriculumCopilotProps> = ({
         currentDraft = { sections: trainingData.assessments };
       } else if (backendTabName === 'survey' && trainingData.surveys?.length) {
         currentDraft = { surveys: trainingData.surveys };
-      } else if (backendTabName === 'training-profile' && trainingData.training) {
-        currentDraft = { training: trainingData.training };
+      } else if (backendTabName === 'training-profile') {
+        const profile = (trainingData as any).trainingProfile || {};
+        const objectiveData = (trainingData as any).objectives || {};
+        const generalObjective =
+          typeof objectiveData.generalObjective === 'string'
+            ? objectiveData.generalObjective
+            : objectiveData.generalObjective?.definition;
+        currentDraft = {
+          keywords: profile.keywords || [],
+          scope: profile.scope || '',
+          professional_background: profile.professionalBackground || '',
+          attendance_threshold: profile.attendanceRequirementPercentage ?? 80,
+          assessment_threshold: profile.assessmentResultPercentage ?? 70,
+          alignment_standards: namesOf(
+            profile.alignmentsWithStandard || profile.alignmentWithStandard
+          ),
+          delivery_tools: namesOf(profile.deliveryTools),
+          tech_requirements: namesOf(
+            profile.learnerTechnologicalRequirements ||
+              profile.technologicalRequirements
+          ),
+          prior_knowledge: namesOf(profile.priorKnowledgeList || profile.priorKnowledge),
+          learning_styles: namesOf(
+            profile.learnerStylePreferences || profile.learningStylePreferences
+          ),
+          objectives: [
+            ...(generalObjective ? [generalObjective] : []),
+            ...(objectiveData.specificObjectives || []).map((obj: any) => obj.definition),
+          ].filter(Boolean),
+        };
+      } else if (backendTabName === 'audience-profile') {
+        const audience = (trainingData as any).audienceProfile || {};
+        const language =
+          audience.language?.name ||
+          audience.languages?.[0]?.name ||
+          (typeof audience.language === 'string' ? audience.language : '');
+        currentDraft = {
+          learner_level: audience.learnerLevel?.name || '',
+          education_level: audience.educationLevel?.name || '',
+          language,
+          work_experience: audience.workExperience?.name || '',
+          certifications: audience.certifications || 'None',
+          licenses: audience.licenses || 'None',
+          specific_courses: (audience.specificCourses || []).map((course: any) =>
+            typeof course === 'string' ? course : course?.name
+          ).filter(Boolean),
+          specific_prerequisites: (audience.specificPrerequisites || []).map((item: any) =>
+            typeof item === 'string' ? item : item?.name
+          ).filter(Boolean),
+        };
       }
 
       const response: DesignerCopilotResponse = await sendDesignerCopilotTurn({
@@ -411,14 +488,18 @@ export const CurriculumCopilot: React.FC<CurriculumCopilotProps> = ({
                   >
                     <div className="whitespace-pre-line">{msg.text}</div>
 
-                    {/* Canvas Live Update Notification */}
+                    {/* Canvas / Draft Update Notification */}
                     {msg.isDraftUpdated && (
                       <div className="mt-2.5 pt-2 border-t border-gray-100 flex items-center justify-between text-xs text-emerald-600 font-semibold">
                         <div className="flex items-center gap-1.5">
                           <CheckCircle2 className="w-4 h-4" />
-                          <span>Canvas draft updated live</span>
+                          <span>
+                            {isProfileTab
+                              ? 'Draft ready for review — nothing saved yet'
+                              : 'Canvas draft updated live'}
+                          </span>
                         </div>
-                        {draftHistory[backendTabName] && (
+                        {!isProfileTab && draftHistory[backendTabName] && (
                           <button
                             type="button"
                             onClick={() => handleRevertDraft(backendTabName)}
@@ -484,18 +565,60 @@ export const CurriculumCopilot: React.FC<CurriculumCopilotProps> = ({
                           </div>
                         )}
 
-                        {/* Training Profile Preview */}
-                        {msg.updatedDraft.scope && (
-                          <div className="bg-white p-2 rounded-lg border border-indigo-100/90 text-[11px] text-gray-700">
-                            <span className="font-semibold text-gray-900">Training Scope:</span>
-                            <p className="line-clamp-3 text-[10px] text-gray-600 mt-0.5">{msg.updatedDraft.scope}</p>
+                        {/* Training Profile Preview (single or combined) */}
+                        {draftTrainingProfile(msg.updatedDraft) && (
+                          <div className="bg-white p-2.5 rounded-lg border border-indigo-100/90 text-[11px] text-gray-700 space-y-1">
+                            <span className="font-semibold text-gray-900">Training Profile</span>
+                            {draftTrainingProfile(msg.updatedDraft).scope && (
+                              <p className="line-clamp-3 text-[10px] text-gray-600">
+                                {draftTrainingProfile(msg.updatedDraft).scope}
+                              </p>
+                            )}
+                            {draftStringList(draftTrainingProfile(msg.updatedDraft).keywords).length > 0 && (
+                              <div className="flex flex-wrap gap-1 pt-0.5">
+                                {draftStringList(draftTrainingProfile(msg.updatedDraft).keywords)
+                                  .slice(0, 6)
+                                  .map((keyword, idx) => (
+                                    <span
+                                      key={`${keyword}-${idx}`}
+                                      className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px]"
+                                    >
+                                      {keyword}
+                                    </span>
+                                  ))}
+                              </div>
+                            )}
+                            <p className="text-[10px] text-gray-500">
+                              {draftStringList(draftTrainingProfile(msg.updatedDraft).objectives).length} objectives
+                              {' · '}
+                              {draftTrainingProfile(msg.updatedDraft).attendance_threshold ?? 80}% attendance
+                            </p>
+                          </div>
+                        )}
+
+                        {/* Audience Profile Preview (single or combined) */}
+                        {draftAudienceProfile(msg.updatedDraft) && (
+                          <div className="bg-white p-2.5 rounded-lg border border-indigo-100/90 text-[11px] text-gray-700 space-y-1">
+                            <span className="font-semibold text-gray-900">Audience Profile</span>
+                            <div className="grid grid-cols-2 gap-1 text-[10px] text-gray-600">
+                              <span>Level: {draftAudienceProfile(msg.updatedDraft).learner_level || '—'}</span>
+                              <span>Education: {draftAudienceProfile(msg.updatedDraft).education_level || '—'}</span>
+                              <span>Language: {draftAudienceProfile(msg.updatedDraft).language || '—'}</span>
+                              <span>Experience: {draftAudienceProfile(msg.updatedDraft).work_experience || '—'}</span>
+                            </div>
+                            <p className="text-[10px] text-gray-500">
+                              {draftStringList(draftAudienceProfile(msg.updatedDraft).specific_courses).length} courses
+                              {' · '}
+                              {draftStringList(draftAudienceProfile(msg.updatedDraft).specific_prerequisites).length} prerequisites
+                            </p>
                           </div>
                         )}
 
                         {/* Action footer */}
                         <div className="pt-1.5 flex items-center justify-between border-t border-indigo-100">
                           <span className="text-[10px] text-emerald-700 font-medium flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Applied to Canvas
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            {isProfileTab ? 'Review in the profile tab' : 'Applied to Canvas'}
                           </span>
                           {onApplyDraftToCanvas && (
                             <button
@@ -503,7 +626,7 @@ export const CurriculumCopilot: React.FC<CurriculumCopilotProps> = ({
                               onClick={() => onApplyDraftToCanvas(backendTabName, msg.updatedDraft)}
                               className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10px] font-semibold transition-colors shadow-2xs"
                             >
-                              Re-sync Canvas
+                              {isProfileTab ? 'Stage Again' : 'Re-sync Canvas'}
                             </button>
                           )}
                         </div>

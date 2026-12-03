@@ -41,10 +41,19 @@ export interface TrainingBasics {
 }
 
 export function mapBackendTrainingToCanvas(t: any): any {
-  const objectives = (t.trainingProfile?.objectives || []).map((o: any, idx: number) => ({
+  const profile = t.trainingProfile || {};
+  const audience = t.audienceProfile || {};
+  const objectives = (profile.objectives || []).map((o: any, idx: number) => ({
     id: o.id || `obj-${idx}`,
     definition: typeof o === 'string' ? o : o.definition || '',
+    objective_id: typeof o === 'string' ? null : o.objective_id || null,
   }));
+  const named = (items: any[]) =>
+    (items || []).map((item: any, idx: number) =>
+      typeof item === 'string'
+        ? { id: `item-${idx}`, name: item, description: '' }
+        : item
+    );
 
   return {
     training: {
@@ -61,16 +70,63 @@ export function mapBackendTrainingToCanvas(t: any): any {
       trainingType: { name: 'Curriculum Builder Training' },
     },
     trainingProfile: {
-      scope: t.trainingProfile?.scope || '',
-      professionalBackground: t.trainingProfile?.professionalBackground || '',
+      scope: profile.scope || '',
+      professionalBackground: profile.professionalBackground || '',
+      keywords: profile.keywords || [],
       objectives,
-      attendanceRequirementPercentage: t.attendanceRequirementPercentage ?? 80,
-      assessmentResultPercentage: t.assessmentResultPercentage ?? 70,
+      attendanceRequirementPercentage:
+        profile.attendanceRequirementPercentage ?? t.attendanceRequirementPercentage ?? 80,
+      assessmentResultPercentage:
+        profile.assessmentResultPercentage ?? t.assessmentResultPercentage ?? 70,
+      alignmentsWithStandard: named(
+        profile.alignmentsWithStandard || profile.alignmentWithStandard
+      ),
+      alignmentWithStandard: named(
+        profile.alignmentsWithStandard || profile.alignmentWithStandard
+      ),
+      priorKnowledgeList: profile.priorKnowledgeList || profile.priorKnowledge || [],
+      priorKnowledge: profile.priorKnowledgeList || profile.priorKnowledge || [],
+      learnerStylePreferences: named(
+        profile.learnerStylePreferences || profile.learningStylePreferences
+      ),
+      learningStylePreferences: named(
+        profile.learnerStylePreferences || profile.learningStylePreferences
+      ),
+      deliveryTools: named(profile.deliveryTools),
+      learnerTechnologicalRequirements: named(
+        profile.learnerTechnologicalRequirements
+      ),
+      instructorTechnologicalRequirements: named(
+        profile.instructorTechnologicalRequirements
+      ),
+      technologicalRequirements: named(
+        profile.technologicalRequirements ||
+          [
+            ...(profile.learnerTechnologicalRequirements || []),
+            ...(profile.instructorTechnologicalRequirements || []),
+          ]
+      ),
+    },
+    objectives: {
+      generalObjective:
+        (t.objectives?.generalObjective as any) ||
+        objectives.find((o: any) => !o.objective_id) ||
+        objectives[0] ||
+        null,
+      specificObjectives:
+        (t.objectives?.specificObjectives as any) ||
+        objectives.filter((o: any) => o.objective_id),
     },
     audienceProfile: {
-      learnerLevel: t.audienceProfile?.learnerLevel || { name: 'Intermediate' },
-      certifications: t.audienceProfile?.certifications || 'None',
-      licenses: t.audienceProfile?.licenses || 'None',
+      learnerLevel: audience.learnerLevel || { name: 'Intermediate' },
+      educationLevel: audience.educationLevel || null,
+      workExperience: audience.workExperience || null,
+      languages: audience.languages || [],
+      language: audience.languages?.[0] || null,
+      certifications: audience.certifications || 'None',
+      licenses: audience.licenses || 'None',
+      specificCourses: audience.specificCourses || [],
+      specificPrerequisites: audience.specificPrerequisites || [],
     },
     modules: t.modules || [],
     contents: t.contents || [],
@@ -186,4 +242,103 @@ export async function saveTrainingContent(
   }
   const json = await res.json();
   return json.content;
+}
+
+export interface TrainingProfileSavePayload {
+  scope: string;
+  professional_background: string;
+  attendance_requirement_percentage: number;
+  assessment_result_percentage: number;
+  keywords: string[];
+  alignment_standards: string[];
+  delivery_tools: string[];
+  tech_requirements: string[];
+  prior_knowledge: string[];
+  learning_styles: string[];
+  objectives: string[];
+}
+
+export interface AudienceProfileSavePayload {
+  learner_level: string;
+  education_level: string;
+  language: string;
+  work_experience: string;
+  certifications: string;
+  licenses: string;
+  specific_courses: string[];
+  specific_prerequisites: string[];
+}
+
+export function toTrainingProfileSavePayload(
+  draft: any
+): TrainingProfileSavePayload {
+  return {
+    scope: draft?.scope || '',
+    professional_background: draft?.professional_background || '',
+    attendance_requirement_percentage: Number(draft?.attendance_threshold ?? 80),
+    assessment_result_percentage: Number(draft?.assessment_threshold ?? 70),
+    keywords: draft?.keywords || [],
+    alignment_standards: draft?.alignment_standards || [],
+    delivery_tools: draft?.delivery_tools || [],
+    tech_requirements: draft?.tech_requirements || [],
+    prior_knowledge: draft?.prior_knowledge || [],
+    learning_styles: draft?.learning_styles || [],
+    objectives: draft?.objectives || [],
+  };
+}
+
+export function toAudienceProfileSavePayload(
+  draft: any
+): AudienceProfileSavePayload {
+  return {
+    learner_level: draft?.learner_level || 'Intermediate',
+    education_level: draft?.education_level || '',
+    language: draft?.language || '',
+    work_experience: draft?.work_experience || '',
+    certifications: draft?.certifications || 'None',
+    licenses: draft?.licenses || 'None',
+    specific_courses: draft?.specific_courses || [],
+    specific_prerequisites: draft?.specific_prerequisites || [],
+  };
+}
+
+export async function saveTrainingProfile(
+  trainingId: string,
+  profile: TrainingProfileSavePayload
+): Promise<any> {
+  const res = await fetch(`${API_BASE}/v1/trainings/${encodeURIComponent(trainingId)}/profile`, {
+    method: 'POST',
+    headers: DEFAULT_HEADERS,
+    body: JSON.stringify(profile),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(
+      err?.message || err?.detail || `Failed to save Training Profile (${res.status})`
+    );
+  }
+  const json = await res.json();
+  return json.training_profile;
+}
+
+export async function saveAudienceProfile(
+  trainingId: string,
+  profile: AudienceProfileSavePayload
+): Promise<any> {
+  const res = await fetch(
+    `${API_BASE}/v1/trainings/${encodeURIComponent(trainingId)}/audience-profile`,
+    {
+      method: 'POST',
+      headers: DEFAULT_HEADERS,
+      body: JSON.stringify(profile),
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(
+      err?.message || err?.detail || `Failed to save Audience Profile (${res.status})`
+    );
+  }
+  const json = await res.json();
+  return json.audience_profile;
 }

@@ -15,13 +15,40 @@ const DEFAULT_HEADERS = {
 
 export type TabName =
   | 'training-profile'
+  | 'audience-profile'
   | 'module'
   | 'content-description'
   | 'survey'
   | 'assessment';
 
 export interface TrainingProfileDraftData {
+  keywords: string[];
   scope: string;
+  professional_background?: string;
+  attendance_threshold: number;
+  assessment_threshold: number;
+  alignment_standards: string[];
+  delivery_tools: string[];
+  tech_requirements: string[];
+  prior_knowledge: string[];
+  learning_styles: string[];
+  objectives: string[];
+}
+
+export interface AudienceProfileDraftData {
+  learner_level: string;
+  education_level: string;
+  language: string;
+  work_experience: string;
+  certifications: string;
+  licenses: string;
+  specific_courses: string[];
+  specific_prerequisites: string[];
+}
+
+export interface ProfilesDraftData {
+  training_profile: TrainingProfileDraftData;
+  audience_profile: AudienceProfileDraftData;
 }
 
 export interface PracticalAssignment {
@@ -151,8 +178,46 @@ function getMockDraft(tab: TabName, trainingId: string): TabDraftResponse {
         updated_at: timestamp,
         warnings: [],
         data: {
+          keywords: ['Software Engineering', 'Cloud Architecture', 'CI/CD', 'Testing'],
           scope:
             'This training provides a comprehensive foundation in modern software engineering practices. Learners will explore core architectural patterns, automated testing strategies, and CI/CD pipelines.\n\nBy completing hands-on assignments and modular quizzes, participants will build real-world systems with high reliability, maintainability, and security standards.',
+          professional_background:
+            'Participants will be able to design maintainable services, automate delivery pipelines, and apply testing and observability practices in production environments.',
+          attendance_threshold: 80,
+          assessment_threshold: 70,
+          alignment_standards: ['Industry Web Standards', 'RESTful API Conventions'],
+          delivery_tools: ['VS Code', 'Git', 'Docker'],
+          tech_requirements: ['Laptop/ Desktop Computer', 'Internet Connection'],
+          prior_knowledge: ['Basic programming fundamentals', 'Version control basics'],
+          learning_styles: ['Visual', 'Kinesthetic'],
+          objectives: [
+            'Design and implement maintainable software services using modern architectural patterns.',
+            'Automate build, test, and deployment workflows with CI/CD pipelines.',
+            'Apply testing and observability practices to production systems.',
+          ],
+        },
+      };
+
+    case 'audience-profile':
+      return {
+        status: 'success',
+        tab,
+        training_id: trainingId,
+        company_id: 'co-1',
+        model: 'gemma4:31b-cloud',
+        request_id: `req-${Date.now()}`,
+        created_at: timestamp,
+        updated_at: timestamp,
+        warnings: [],
+        data: {
+          learner_level: 'Intermediate',
+          education_level: "Bachelor's Degree",
+          language: 'English',
+          work_experience: 'Entry-Level Position',
+          certifications: 'None',
+          licenses: 'None',
+          specific_courses: ['Introduction to Programming', 'Data Structures'],
+          specific_prerequisites: ['Comfort with a command-line interface', 'Basic Git workflow'],
         },
       };
 
@@ -584,7 +649,36 @@ export async function sendDesignerCopilotTurn(
       console.warn(`[Copilot API] Backend offline. Using client copilot fallback.`);
       await new Promise((r) => setTimeout(r, 600));
 
-      if (req.selected_option_id) {
+      const isProfileTab =
+        req.tab === 'training-profile' ||
+        req.tab === 'audience-profile' ||
+        req.tab === 'profiles';
+      const messageText = (req.user_message || '').toLowerCase();
+      const wantsBoth =
+        req.tab === 'profiles' ||
+        /\bboth\b/.test(messageText) ||
+        (/training\s+profile/.test(messageText) &&
+          /audience\s+profiles?/.test(messageText));
+
+      if (req.selected_option_id || (isProfileTab && wantsBoth)) {
+        if (isProfileTab) {
+          const trainingProfile = getMockDraft('training-profile', finalTrainingId).data;
+          const audienceProfile = getMockDraft('audience-profile', finalTrainingId).data;
+          const updatedDraft =
+            wantsBoth || req.tab === 'profiles'
+              ? { training_profile: trainingProfile, audience_profile: audienceProfile }
+              : req.tab === 'audience-profile'
+              ? audienceProfile
+              : trainingProfile;
+          return {
+            status: 'success',
+            response_type: 'UPDATE_DRAFT',
+            message: `I've prepared a profile proposal from the Training Overview. Review it in the tab before applying.`,
+            updated_draft: updatedDraft,
+            model: 'mimo-v2.6-flash',
+          };
+        }
+
         const mockTab = (req.tab === 'module' ? 'module' : req.tab) as TabName;
         const mockDraft = getMockDraft(mockTab, finalTrainingId);
         return {

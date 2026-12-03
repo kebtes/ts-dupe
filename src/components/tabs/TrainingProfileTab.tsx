@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { TrainingData } from '../../types';
 import { AccordionItem, AccordionGroup } from '../ui/Accordion';
-import { Sparkles, RefreshCw } from 'lucide-react';
+import { Sparkles, RefreshCw, Layers } from 'lucide-react';
 import { generateTabDraft, getCachedDraft, TabDraftResponse, TrainingProfileDraftData } from '../../api/tabs';
 import { AiDraftCard, AiErrorBanner } from '../ui/AiDraftCard';
 
@@ -10,13 +10,22 @@ interface TrainingProfileTabProps {
   onUpdateData?: (updated: any) => void;
   suggestedDraft?: any;
   onDismissDraft?: () => void;
+  onPersistProfile?: (draft: TrainingProfileDraftData) => Promise<void>;
+  onApplyBothProfiles?: () => Promise<void>;
+  bothProfilesReady?: boolean;
 }
+
+const asList = (value: any): string[] =>
+  Array.isArray(value) ? value.map((item) => (typeof item === 'string' ? item : item?.name)).filter(Boolean) : [];
 
 export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
   data,
   onUpdateData,
   suggestedDraft,
   onDismissDraft,
+  onPersistProfile,
+  onApplyBothProfiles,
+  bothProfilesReady = false,
 }) => {
   const { trainingProfile, objectives, training } = data as any;
   const trainingId = training?.id || 'd734b694-0802-4a4a-8a51-eaa693a10abd';
@@ -27,12 +36,14 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
   );
 
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [aiDraft, setAiDraft] = useState<TabDraftResponse<TrainingProfileDraftData> | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Sync draft from Copilot
+  // Sync a staged Copilot draft into the review card. It is not persisted
+  // until the designer presses Apply.
   useEffect(() => {
-    if (suggestedDraft?.scope) {
+    if (suggestedDraft && (suggestedDraft.scope || suggestedDraft.keywords)) {
       setAiDraft({
         status: 'success',
         tab: 'training-profile',
@@ -51,6 +62,12 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
     });
   }, [trainingId]);
 
+  useEffect(() => {
+    if (trainingProfile?.scope) {
+      setCurrentScope(trainingProfile.scope);
+    }
+  }, [trainingProfile?.scope]);
+
   const handleGenerate = async () => {
     setIsGenerating(true);
     setErrorMessage(null);
@@ -64,10 +81,15 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
     }
   };
 
-  const handleApplyDraft = () => {
-    if (aiDraft?.data?.scope) {
-      setCurrentScope(aiDraft.data.scope);
-      if (onUpdateData) {
+  const handleApplyDraft = async () => {
+    if (!aiDraft?.data) return;
+    setIsSaving(true);
+    setErrorMessage(null);
+    try {
+      if (onPersistProfile) {
+        await onPersistProfile(aiDraft.data);
+      } else if (onUpdateData) {
+        setCurrentScope(aiDraft.data.scope);
         onUpdateData({
           ...data,
           trainingProfile: {
@@ -78,8 +100,42 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
       }
       setAiDraft(null);
       if (onDismissDraft) onDismissDraft();
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Could not save the Training Profile. Nothing was changed.');
+    } finally {
+      setIsSaving(false);
     }
   };
+
+  const handleApplyBoth = async () => {
+    if (!onApplyBothProfiles) return;
+    setIsSaving(true);
+    setErrorMessage(null);
+    try {
+      await onApplyBothProfiles();
+      setAiDraft(null);
+      if (onDismissDraft) onDismissDraft();
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Could not save both profiles. Nothing was changed.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const draft = aiDraft?.data;
+  const draftList = (key: keyof TrainingProfileDraftData) => asList((draft as any)?.[key]);
+
+  const generalObjectives: string[] = (trainingProfile?.objectives || [])
+    .filter((objective: any) => !objective?.objective_id)
+    .map((objective: any) => objective?.definition)
+    .filter(Boolean);
+  if (generalObjectives.length === 0) {
+    const fallback =
+      typeof objectives?.generalObjective === 'string'
+        ? objectives.generalObjective
+        : objectives?.generalObjective?.definition;
+    if (fallback) generalObjectives.push(fallback);
+  }
 
   return (
     <div className="px-[7%] py-10 mb-10">
@@ -94,7 +150,7 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
         {/* AI Generator Button */}
         <button
           onClick={handleGenerate}
-          disabled={isGenerating}
+          disabled={isGenerating || isSaving}
           className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-md text-sm font-semibold flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-50 self-start md:self-auto"
         >
           {isGenerating ? (
@@ -102,21 +158,21 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
           ) : (
             <Sparkles className="w-4 h-4 text-cyan-200" />
           )}
-          <span>{isGenerating ? 'Generating Scope...' : 'Suggest with AI'}</span>
+          <span>{isGenerating ? 'Generating Profile...' : 'Suggest with AI'}</span>
         </button>
       </div>
 
-      {/* Error banner if precondition/provider fails */}
+      {/* Error banner if precondition/provider/save fails */}
       {errorMessage && (
         <AiErrorBanner message={errorMessage} onDismiss={() => setErrorMessage(null)} />
       )}
 
       {/* AI Draft Suggestion Box */}
-      {aiDraft && aiDraft.data?.scope && (
+      {draft && (
         <AiDraftCard
-          title="Suggested Training Scope"
-          model={aiDraft.model || 'gemma4:31b-cloud'}
-          isLoading={isGenerating}
+          title="Suggested Training Profile"
+          model={aiDraft?.model || 'gemma4:31b-cloud'}
+          isLoading={isGenerating || isSaving}
           onApply={handleApplyDraft}
           onDismiss={() => {
             setAiDraft(null);
@@ -124,13 +180,114 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
           }}
           onRegenerate={handleGenerate}
         >
-          <div className="space-y-2">
-            <h4 className="font-semibold text-gray-700 text-xs uppercase tracking-wider">
-              Proposed Scope:
-            </h4>
-            <p className="text-gray-700 leading-relaxed whitespace-pre-line text-sm">
-              {aiDraft.data.scope}
-            </p>
+          <div className="space-y-4 text-sm">
+            {draft.scope && (
+              <div>
+                <h4 className="font-semibold text-gray-700 text-xs uppercase tracking-wider mb-1">
+                  Scope
+                </h4>
+                <p className="text-gray-700 leading-relaxed whitespace-pre-line">{draft.scope}</p>
+              </div>
+            )}
+
+            {draftList('keywords').length > 0 && (
+              <div>
+                <h4 className="font-semibold text-gray-700 text-xs uppercase tracking-wider mb-1">
+                  Keywords
+                </h4>
+                <div className="flex flex-wrap gap-1.5">
+                  {draftList('keywords').map((keyword, idx) => (
+                    <span
+                      key={`${keyword}-${idx}`}
+                      className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 text-xs font-medium"
+                    >
+                      {keyword}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {draft.professional_background && (
+              <div>
+                <h4 className="font-semibold text-gray-700 text-xs uppercase tracking-wider mb-1">
+                  Competency Outcomes / Professional Background
+                </h4>
+                <p className="text-gray-700 leading-relaxed whitespace-pre-line">
+                  {draft.professional_background}
+                </p>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <h4 className="font-semibold text-gray-700 text-xs uppercase tracking-wider mb-1">
+                  Attendance
+                </h4>
+                <p className="text-gray-700 font-semibold">{draft.attendance_threshold ?? 80}%</p>
+              </div>
+              <div>
+                <h4 className="font-semibold text-gray-700 text-xs uppercase tracking-wider mb-1">
+                  Assessment
+                </h4>
+                <p className="text-gray-700 font-semibold">{draft.assessment_threshold ?? 70}%</p>
+              </div>
+            </div>
+
+            {[
+              ['Alignment Standards', 'alignment_standards'],
+              ['Delivery Tools', 'delivery_tools'],
+              ['Technological Requirements', 'tech_requirements'],
+              ['Prior Knowledge', 'prior_knowledge'],
+              ['Learning Styles', 'learning_styles'],
+            ].map(([label, key]) => {
+              const values = draftList(key as keyof TrainingProfileDraftData);
+              if (values.length === 0) return null;
+              return (
+                <div key={key}>
+                  <h4 className="font-semibold text-gray-700 text-xs uppercase tracking-wider mb-1">
+                    {label}
+                  </h4>
+                  <div className="flex flex-wrap gap-1.5">
+                    {values.map((value, idx) => (
+                      <span
+                        key={`${value}-${idx}`}
+                        className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-800 text-xs"
+                      >
+                        {value}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+
+            {draftList('objectives').length > 0 && (
+              <div>
+                <h4 className="font-semibold text-gray-700 text-xs uppercase tracking-wider mb-1">
+                  Objectives
+                </h4>
+                <ul className="list-disc list-inside space-y-1 text-gray-700">
+                  {draftList('objectives').map((objective, idx) => (
+                    <li key={`${objective}-${idx}`} className="leading-relaxed">
+                      {objective}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {bothProfilesReady && onApplyBothProfiles && (
+              <button
+                type="button"
+                onClick={handleApplyBoth}
+                disabled={isSaving}
+                className="mt-2 w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors disabled:opacity-50"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                {isSaving ? 'Saving both profiles...' : 'Apply Both Profiles'}
+              </button>
+            )}
           </div>
         </AiDraftCard>
       )}
@@ -167,7 +324,7 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
               <h4 className="text-gray-700 font-medium">Scope Description:</h4>
               <button
                 onClick={handleGenerate}
-                disabled={isGenerating}
+                disabled={isGenerating || isSaving}
                 className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1"
               >
                 <Sparkles className="w-3 h-3" />
@@ -185,7 +342,7 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
           <div>
             <h4 className="text-gray-700 font-medium mb-1">Minimum Attendance Percentage:</h4>
             <p className="text-gray-600 text-sm md:text-base font-semibold">
-              {trainingProfile?.attendanceRequirementPercentage || 80}%
+              {trainingProfile?.attendanceRequirementPercentage ?? 80}%
             </p>
           </div>
         </AccordionItem>
@@ -195,7 +352,7 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
           <div>
             <h4 className="text-gray-700 font-medium mb-1">Minimum Passing Percentage:</h4>
             <p className="text-gray-600 text-sm md:text-base font-semibold">
-              {trainingProfile?.assessmentResultPercentage || 90}%
+              {trainingProfile?.assessmentResultPercentage ?? 70}%
             </p>
           </div>
         </AccordionItem>
@@ -308,14 +465,18 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
         {/* Training Objectives */}
         <AccordionItem title="Training Objectives">
           <div className="space-y-4">
-            {objectives?.generalObjective && (
+            {generalObjectives.length > 0 && (
               <div>
-                <h4 className="text-gray-700 font-medium mb-1">General Objective:</h4>
-                <p className="text-gray-600 text-sm md:text-base leading-relaxed">
-                  {typeof objectives.generalObjective === 'string'
-                    ? objectives.generalObjective
-                    : objectives.generalObjective.definition}
-                </p>
+                <h4 className="text-gray-700 font-medium mb-1">
+                  General Objective{generalObjectives.length > 1 ? 's' : ''}:
+                </h4>
+                <ul className="list-disc list-inside space-y-2 text-gray-600 text-sm md:text-base">
+                  {generalObjectives.map((objective, idx) => (
+                    <li key={`general-${idx}`} className="leading-relaxed">
+                      {objective}
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
             {objectives?.specificObjectives && objectives.specificObjectives.length > 0 && (
