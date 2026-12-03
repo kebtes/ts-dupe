@@ -186,6 +186,7 @@ export function App() {
       })
     );
     return {
+      ...prev,
       trainingProfile: {
         ...prev?.trainingProfile,
         objectives: [...savedGeneralObjectives, ...specificObjectives],
