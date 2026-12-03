@@ -53,6 +53,7 @@ const TAB_QUICK_CHIPS: Record<string, string[]> = {
     '🔬 Focus on code quality & tests',
   ],
   survey: [
+    '🧭 Baseline Survey',
     '⏱️ Add course pacing & workload check',
     '💬 Include open-ended instructor feedback',
     '🌟 Standard 1-5 Likert scale questions',
