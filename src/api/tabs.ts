@@ -86,6 +86,7 @@ export interface SurveySectionItem {
 }
 
 export interface SurveyDraftData {
+  survey_type?: 'PRE_TRAINING' | 'POST_TRAINING' | 'OTHER';
   questions?: SurveyQuestionItem[];
   sections?: SurveySectionItem[];
 }
