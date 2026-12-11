@@ -77,37 +77,32 @@ export const AssessmentTab: React.FC<AssessmentTabProps> = ({
   const handleApplyDraft = () => {
     if (!aiDraft?.data) return;
 
-    let allQuestions: any[] = [];
+    let sections: any[] = [];
     if (aiDraft.data.sections && aiDraft.data.sections.length > 0) {
-      aiDraft.data.sections.forEach((sec) => {
-        allQuestions.push(
-          ...sec.questions.map((q) => ({
-            ...q,
-            sectionTitle: sec.title,
-          }))
-        );
-      });
+      sections = aiDraft.data.sections;
     } else if (aiDraft.data.questions && aiDraft.data.questions.length > 0) {
-      allQuestions = aiDraft.data.questions;
+      sections = [{ title: 'Module Assessment', questions: aiDraft.data.questions }];
     }
 
-    if (allQuestions.length > 0) {
-      const newAssessments = allQuestions.map((q, idx) => {
-        const promptText = q.prompt || q.question || `Question ${idx + 1}`;
+    if (sections.length > 0) {
+      const newAssessments = sections.map((sec: any, idx: number) => {
+        const questions = (sec.questions || []).map((q: any) => ({ ...q, sectionTitle: sec.title || sec.name }));
+        const title = sec.title || sec.name || `Module ${idx + 1} Assessment`;
         return {
           id: `ass-ai-${idx}-${Date.now()}`,
-          name: `AI Quiz: ${promptText.slice(0, 50)}...`,
-          type: q.type || 'MCQ_QUIZ',
+          name: title,
+          type: 'MCQ_QUIZ',
           target: 'INDIVIDUAL',
-          weight: q.weight || Math.round(100 / (allQuestions.length || 1)),
+          weight: Math.round(100 / (sections.length || 1)),
           assignedTo: 'All Cohorts',
           cohort: 'Residency Cohort 1',
           approvalStatus: 'APPROVED',
-          mcqDetails: q,
+          questions,
+          mcqDetails: questions.length === 1 ? questions[0] : undefined,
         };
       });
 
-      const updated = [...newAssessments as any, ...assessments];
+      const updated = [...(newAssessments as any), ...assessments];
       setAssessments(updated);
       if (onUpdateData) {
         onUpdateData({ ...data, assessments: updated });

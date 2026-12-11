@@ -116,28 +116,23 @@ export function App() {
       }));
       setData((prev: any) => ({ ...prev, surveys: converted }));
     } else if (cleanTab === 'assessment' && (updatedDraft.sections || updatedDraft.questions)) {
-      const allQuestions: any[] = [];
-      if (Array.isArray(updatedDraft.sections)) {
-        updatedDraft.sections.forEach((sec: any) => {
-          (sec.questions || []).forEach((q: any) => {
-            allQuestions.push({ ...q, sectionTitle: sec.title });
-          });
-        });
-      } else if (Array.isArray(updatedDraft.questions)) {
-        allQuestions.push(...updatedDraft.questions);
-      }
-      const converted = allQuestions.map((q: any, idx: number) => {
-        const promptText = q.prompt || q.question || `Question ${idx + 1}`;
+      const sections = Array.isArray(updatedDraft.sections)
+        ? updatedDraft.sections
+        : [{ title: 'Module Assessment', questions: updatedDraft.questions || [] }];
+      const converted = sections.map((sec: any, idx: number) => {
+        const questions = (sec.questions || []).map((q: any) => ({ ...q, sectionTitle: sec.title || sec.name }));
+        const title = sec.title || sec.name || `Module ${idx + 1} Assessment`;
         return {
           id: `ass-ai-${idx}-${Date.now()}`,
-          name: `AI Quiz: ${promptText.slice(0, 60)}${promptText.length > 60 ? '...' : ''}`,
-          type: q.type || 'MCQ_QUIZ',
+          name: title,
+          type: 'MCQ_QUIZ',
           target: 'INDIVIDUAL',
-          weight: q.weight || Math.round(100 / (allQuestions.length || 1)),
+          weight: Math.round(100 / (sections.length || 1)),
           assignedTo: 'All Cohorts',
           cohort: 'Residency Cohort 1',
           approvalStatus: 'APPROVED',
-          mcqDetails: q,
+          questions,
+          mcqDetails: questions.length === 1 ? questions[0] : undefined,
         };
       });
       setData((prev: any) => ({ ...prev, assessments: converted }));
