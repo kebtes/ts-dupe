@@ -224,8 +224,34 @@ export const CurriculumCopilot: React.FC<CurriculumCopilotProps> = ({
         currentDraft = { sections: trainingData.assessments };
       } else if (backendTabName === 'survey' && trainingData.surveys?.length) {
         currentDraft = { surveys: trainingData.surveys };
-      } else if (backendTabName === 'training-profile' && trainingData.training) {
-        currentDraft = { training: trainingData.training };
+      } else if (backendTabName === 'training-profile' && trainingData.trainingProfile) {
+        const tp: any = trainingData.trainingProfile || {};
+        const objs = (trainingData as any).objectives?.specificObjectives || [];
+        currentDraft = {
+          keywords: tp.keywords || [],
+          scope: tp.scope || '',
+          professional_background: tp.professionalBackground || '',
+          attendance_threshold: tp.attendanceRequirementPercentage ?? 80,
+          assessment_threshold: tp.assessmentResultPercentage ?? 70,
+          alignment_standards: (tp.alignmentsWithStandard || []).map((a: any) => a?.name || a).filter(Boolean),
+          delivery_tools: (tp.deliveryTools || []).map((t: any) => t?.name || t).filter(Boolean),
+          tech_requirements: (tp.learnerTechnologicalRequirements || []).map((t: any) => t?.name || t).filter(Boolean),
+          prior_knowledge: tp.priorKnowledgeList || [],
+          learning_styles: (tp.learnerStylePreferences || []).map((s: any) => s?.name || s).filter(Boolean),
+          objectives: objs.map((o: any) => o?.definition || o?.name || o).filter(Boolean),
+        };
+      } else if (backendTabName === 'audience-profile' && (trainingData as any).audienceProfile) {
+        const ap: any = (trainingData as any).audienceProfile || {};
+        currentDraft = {
+          learner_level: ap.learnerLevel || ap.learner_level || 'Beginner',
+          education_level: ap.educationLevel || ap.education_level || '',
+          language: ap.language || '',
+          work_experience: ap.workExperience || ap.work_experience || '',
+          certifications: ap.certifications || 'None',
+          licenses: ap.licenses || 'None',
+          specific_courses: (ap.specificCourses || ap.specific_courses || []).map((c: any) => c?.name || c).filter(Boolean),
+          specific_prerequisites: (ap.specificPrerequisites || ap.specific_prerequisites || []).map((p: any) => p?.name || p).filter(Boolean),
+        };
       }
 
       const response: DesignerCopilotResponse = await sendDesignerCopilotTurn({
