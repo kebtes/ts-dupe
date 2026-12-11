@@ -65,9 +65,17 @@ const TAB_QUICK_CHIPS: Record<string, string[]> = {
     '📑 Reference reading guide',
   ],
   training_profile: [
-    '🎯 Set 80% attendance requirement',
-    '💼 Enterprise-ready applied engineering',
-    '🚀 Fast-track foundational skills',
+    '🎯 Set assessment result requirement to 80%',
+    '📚 Update competency outcomes',
+    '🧭 Align with industry standards',
+    '🛠️ Update delivery tools and tech requirements',
+    '🎓 Refine training objectives',
+  ],
+  audience_profile: [
+    '👤 Set learner level to Intermediate',
+    '🎓 Update education and work experience',
+    '🧩 Add specific prerequisites',
+    '🌐 Set language and certifications',
   ],
 };
 
