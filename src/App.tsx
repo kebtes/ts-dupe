@@ -194,6 +194,32 @@ export function App() {
         }
         return next;
       });
+    } else if (cleanTab === 'audience-profile' && updatedDraft && typeof updatedDraft === 'object') {
+      setData((prev: any) => {
+        const next = { ...prev };
+        const ap: any = { ...(prev.audienceProfile || {}) };
+        if (typeof updatedDraft.learner_level === 'string') {
+          ap.learnerLevel = { ...(ap.learnerLevel || {}), id: ap.learnerLevel?.id || 'learner-level', name: updatedDraft.learner_level, description: ap.learnerLevel?.name === updatedDraft.learner_level ? (ap.learnerLevel?.description || '') : '' };
+        }
+        const setNamed = (key: string, val: any, id: string) => {
+          if (typeof val === 'string' && val.trim()) ap[key] = { ...(ap[key] || {}), id: ap[key]?.id || id, name: val.trim(), description: ap[key]?.name === val.trim() ? (ap[key]?.description || '') : '' };
+        };
+        setNamed('educationLevel', updatedDraft.education_level, 'education-level');
+        setNamed('language', updatedDraft.language, 'language');
+        setNamed('workExperience', updatedDraft.work_experience, 'work-experience');
+        if (typeof updatedDraft.certifications === 'string') ap.certifications = updatedDraft.certifications;
+        if (typeof updatedDraft.licenses === 'string') ap.licenses = updatedDraft.licenses;
+        if (Array.isArray(updatedDraft.specific_prerequisites)) {
+          const existing = ap.specificPrerequisites || [];
+          ap.specificPrerequisites = updatedDraft.specific_prerequisites.filter(Boolean).map((name: string, idx: number) => {
+            const cur = existing[idx];
+            if (typeof cur === 'string') return name;
+            return { ...(cur || {}), id: cur?.id || `prereq-${idx}`, name };
+          });
+        }
+        next.audienceProfile = ap;
+        return next;
+      });
     }
   };
 
@@ -232,7 +258,14 @@ export function App() {
           />
         );
       case 'audience_profile':
-        return <AudienceProfileTab data={data} onUpdateData={setData} />;
+        return (
+          <AudienceProfileTab
+            data={data}
+            onUpdateData={setData}
+            suggestedDraft={suggestedDrafts['audience-profile']}
+            onDismissDraft={() => setSuggestedDrafts((prev) => ({ ...prev, 'audience-profile': null }))}
+          />
+        );
       case 'module':
         return (
           <ModuleTab
