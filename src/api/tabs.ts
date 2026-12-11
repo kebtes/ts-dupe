@@ -21,7 +21,17 @@ export type TabName =
   | 'assessment';
 
 export interface TrainingProfileDraftData {
-  scope: string;
+  scope?: string;
+  keywords?: string[];
+  professional_background?: string;
+  attendance_threshold?: number;
+  assessment_threshold?: number;
+  alignment_standards?: string[];
+  delivery_tools?: string[];
+  tech_requirements?: string[];
+  prior_knowledge?: string[];
+  learning_styles?: string[];
+  objectives?: string[];
 }
 
 export interface PracticalAssignment {

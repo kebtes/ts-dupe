@@ -62,7 +62,12 @@ export function App() {
 
   const handleApplyDraftToCanvas = (tab: string, updatedDraft: any) => {
     const cleanTab = tab.replace('_', '-');
-    setSuggestedDrafts((prev) => ({ ...prev, [cleanTab]: updatedDraft }));
+    // Module drafts are written to the canvas AND persisted below. Queueing
+    // them as a suggested draft too would show a second Apply card whose
+    // apply saves the same modules again.
+    if (cleanTab !== 'module') {
+      setSuggestedDrafts((prev) => ({ ...prev, [cleanTab]: updatedDraft }));
+    }
 
     if (cleanTab === 'module' && updatedDraft.modules) {
       const converted = updatedDraft.modules.map((m: any, idx: number) => ({
@@ -136,11 +141,59 @@ export function App() {
         };
       });
       setData((prev: any) => ({ ...prev, assessments: converted }));
-    } else if (cleanTab === 'training-profile' && updatedDraft.scope) {
-      setData((prev: any) => ({
-        ...prev,
-        trainingProfile: { ...prev.trainingProfile, scope: updatedDraft.scope },
-      }));
+    } else if (cleanTab === 'training-profile' && updatedDraft && typeof updatedDraft === 'object') {
+      setData((prev: any) => {
+        const next = { ...prev };
+        const tp = { ...(prev.trainingProfile || {}) };
+        if (typeof updatedDraft.scope === 'string') tp.scope = updatedDraft.scope;
+        if (Array.isArray(updatedDraft.keywords)) tp.keywords = updatedDraft.keywords;
+        if (typeof updatedDraft.professional_background === 'string') tp.professionalBackground = updatedDraft.professional_background;
+        if (updatedDraft.attendance_threshold !== undefined && updatedDraft.attendance_threshold !== null) tp.attendanceRequirementPercentage = updatedDraft.attendance_threshold;
+        if (updatedDraft.assessment_threshold !== undefined && updatedDraft.assessment_threshold !== null) tp.assessmentResultPercentage = updatedDraft.assessment_threshold;
+        if (Array.isArray(updatedDraft.alignment_standards)) {
+          tp.alignmentsWithStandard = updatedDraft.alignment_standards.map((name: string, idx: number) => {
+            const existing = (prev.trainingProfile?.alignmentsWithStandard || [])[idx] || {};
+            return { ...existing, id: existing.id || `align-${idx}`, name, description: existing.description || name };
+          });
+        }
+        if (Array.isArray(updatedDraft.prior_knowledge)) tp.priorKnowledgeList = updatedDraft.prior_knowledge;
+        if (Array.isArray(updatedDraft.learning_styles)) {
+          tp.learnerStylePreferences = updatedDraft.learning_styles.map((name: string, idx: number) => {
+            const existing = (prev.trainingProfile?.learnerStylePreferences || [])[idx] || {};
+            return { ...existing, id: existing.id || `style-${idx}`, name, description: existing.description || '' };
+          });
+        }
+        if (Array.isArray(updatedDraft.delivery_tools)) {
+          tp.deliveryTools = updatedDraft.delivery_tools.map((name: string, idx: number) => {
+            const existing = (prev.trainingProfile?.deliveryTools || [])[idx] || {};
+            return { ...existing, id: existing.id || `tool-${idx}`, name, description: existing.description || '' };
+          });
+        }
+        if (Array.isArray(updatedDraft.tech_requirements)) {
+          const reqs = updatedDraft.tech_requirements.map((name: string, idx: number) => {
+            const existing = (prev.trainingProfile?.learnerTechnologicalRequirements || [])[idx] || {};
+            return { ...existing, id: existing.id || `tech-${idx}`, name, description: existing.description || '' };
+          });
+          tp.learnerTechnologicalRequirements = reqs;
+          if (!tp.instructorTechnologicalRequirements || tp.instructorTechnologicalRequirements.length === 0) {
+            tp.instructorTechnologicalRequirements = reqs;
+          }
+        }
+        next.trainingProfile = tp;
+        if (Array.isArray(updatedDraft.objectives)) {
+          const objs = updatedDraft.objectives.filter((o: any) => typeof o === 'string' && o.trim());
+          const existingSpecific = prev.objectives?.specificObjectives || [];
+          next.objectives = {
+            ...(prev.objectives || {}),
+            specificObjectives: objs.map((definition: string, idx: number) => ({
+              ...(existingSpecific[idx] || {}),
+              id: existingSpecific[idx]?.id || `obj-${idx}`,
+              definition,
+            })),
+          };
+        }
+        return next;
+      });
     }
   };
 
@@ -179,7 +232,7 @@ export function App() {
           />
         );
       case 'audience_profile':
-        return <AudienceProfileTab data={data} />;
+        return <AudienceProfileTab data={data} onUpdateData={setData} />;
       case 'module':
         return (
           <ModuleTab
