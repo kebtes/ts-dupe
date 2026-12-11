@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { TrainingData } from '../../types';
 import { AccordionItem, AccordionGroup } from '../ui/Accordion';
-import { Check, Pencil, X } from 'lucide-react';
+import { Check, Pencil, Sparkles, X } from 'lucide-react';
 import { AiDraftCard } from '../ui/AiDraftCard';
 
 interface AudienceProfileTabProps {
@@ -9,6 +9,7 @@ interface AudienceProfileTabProps {
   onUpdateData?: (updated: any) => void;
   suggestedDraft?: any;
   onDismissDraft?: () => void;
+  onOpenCopilot?: () => void;
 }
 
 interface AudienceFormState {
@@ -49,7 +50,7 @@ const buildNamedItem = (current: any, name: string, id: string) => {
   };
 };
 
-export const AudienceProfileTab: React.FC<AudienceProfileTabProps> = ({ data, onUpdateData, suggestedDraft, onDismissDraft }) => {
+export const AudienceProfileTab: React.FC<AudienceProfileTabProps> = ({ data, onUpdateData, suggestedDraft, onDismissDraft, onOpenCopilot }) => {
   const { audienceProfile } = data as any;
   const [aiDraft, setAiDraft] = useState<any | null>(null);
 
@@ -165,13 +166,22 @@ export const AudienceProfileTab: React.FC<AudienceProfileTabProps> = ({ data, on
               </button>
             </>
           ) : (
-            <button
-              onClick={startEditing}
-              className="border border-gray-300 text-gray-700 px-4 py-2.5 rounded-md text-sm font-semibold flex items-center justify-center gap-2 hover:bg-gray-50 transition-colors"
-            >
-              <Pencil className="w-4 h-4" />
-              <span>Edit</span>
-            </button>
+            <>
+              <button
+                onClick={startEditing}
+                className="border border-gray-300 text-gray-700 px-4 py-2.5 rounded-md text-sm font-semibold flex items-center justify-center gap-2 hover:bg-gray-50 transition-colors"
+              >
+                <Pencil className="w-4 h-4" />
+                <span>Edit</span>
+              </button>
+              <button
+                onClick={() => onOpenCopilot && onOpenCopilot()}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-md text-sm font-semibold flex items-center justify-center gap-2 transition-all shadow-sm"
+              >
+                <Sparkles className="w-4 h-4 text-cyan-200" />
+                <span>Edit with Copilot</span>
+              </button>
+            </>
           )}
         </div>
       </div>

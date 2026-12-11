@@ -255,6 +255,7 @@ export function App() {
             onUpdateData={setData}
             suggestedDraft={suggestedDrafts['training-profile']}
             onDismissDraft={() => setSuggestedDrafts((prev) => ({ ...prev, 'training-profile': null }))}
+            onOpenCopilot={() => setIsCopilotOpen(true)}
           />
         );
       case 'audience_profile':
@@ -264,6 +265,7 @@ export function App() {
             onUpdateData={setData}
             suggestedDraft={suggestedDrafts['audience-profile']}
             onDismissDraft={() => setSuggestedDrafts((prev) => ({ ...prev, 'audience-profile': null }))}
+            onOpenCopilot={() => setIsCopilotOpen(true)}
           />
         );
       case 'module':

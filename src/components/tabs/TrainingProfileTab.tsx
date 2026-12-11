@@ -10,6 +10,7 @@ interface TrainingProfileTabProps {
   onUpdateData?: (updated: any) => void;
   suggestedDraft?: any;
   onDismissDraft?: () => void;
+  onOpenCopilot?: () => void;
 }
 
 interface ProfileFormState {
@@ -93,6 +94,7 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
   onUpdateData,
   suggestedDraft,
   onDismissDraft,
+  onOpenCopilot,
 }) => {
   const { trainingProfile, objectives, training } = data as any;
   const trainingId = training?.id || 'd734b694-0802-4a4a-8a51-eaa693a10abd';
@@ -332,9 +334,9 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
                 <span>Edit</span>
               </button>
 
-              {/* AI Generator Button */}
+              {/* Copilot Button */}
               <button
-                onClick={handleGenerate}
+                onClick={() => { if (onOpenCopilot) { onOpenCopilot(); } else { handleGenerate(); } }}
                 disabled={isGenerating}
                 className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-md text-sm font-semibold flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-50"
               >
@@ -343,7 +345,7 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
                 ) : (
                   <Sparkles className="w-4 h-4 text-cyan-200" />
                 )}
-                <span>{isGenerating ? 'Generating Scope...' : 'Suggest with AI'}</span>
+                <span>{isGenerating ? 'Generating...' : 'Edit with Copilot'}</span>
               </button>
             </>
           )}
@@ -457,12 +459,12 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
               <h4 className="text-gray-700 font-medium">Scope Description:</h4>
               {!isEditing && (
                 <button
-                  onClick={handleGenerate}
+                  onClick={() => { if (onOpenCopilot) { onOpenCopilot(); } else { handleGenerate(); } }}
                   disabled={isGenerating}
                   className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1"
                 >
                   <Sparkles className="w-3 h-3" />
-                  Refine with AI
+                  Refine with Copilot
                 </button>
               )}
             </div>
