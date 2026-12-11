@@ -38,13 +38,109 @@ export interface TrainingBasics {
   learner_level: LearnerLevel;
   certifications: string;
   licenses: string;
+  // Fields surfaced on the Overview page. They are optional so existing
+  // callers keep working, but the create-training flow always sends them.
+  training_tags?: string[];
+  country?: string;
+  region?: string;
+  zone?: string;
+  start_date?: string;
+  end_date?: string;
+  training_type?: string;
+  total_participants?: number;
+  gender_percentages?: Array<{ gender: string; percentage: number }>;
+  age_groups?: string[];
+  economic_backgrounds?: string[];
+  academic_qualifications?: string[];
+  training_purposes?: string[];
+  certificate_description?: string;
+}
+
+type NamedItem = { id: string; name: string; description: string };
+
+function hasValue(value: any): boolean {
+  return value !== undefined && value !== null && value !== '' && !(Array.isArray(value) && value.length === 0);
+}
+
+function toNamedItems(value: any): NamedItem[] {
+  if (!hasValue(value)) return [];
+  const source = Array.isArray(value) ? value : [value];
+  return source
+    .map((item: any, idx: number) => {
+      if (typeof item === 'string') {
+        return { id: `item-${idx}`, name: item, description: '' };
+      }
+      if (item && typeof item === 'object') {
+        const name = item.name || item.title || '';
+        if (!name) return null;
+        return {
+          id: item.id || `item-${idx}`,
+          name,
+          description: item.description || '',
+        };
+      }
+      return null;
+    })
+    .filter((item): item is NamedItem => item !== null);
+}
+
+function toAgeGroups(value: any): Array<{ id: string; name: string; range: string; description?: string }> {
+  if (!hasValue(value)) return [];
+  const source = Array.isArray(value) ? value : [value];
+  return source
+    .map((item: any, idx: number) => {
+      if (typeof item === 'string') {
+        const name = item.trim();
+        return {
+          id: `age-${idx}`,
+          name,
+          range: name.replace(/[^\d\u2013\u2014-]/g, '').trim(),
+          description: '',
+        };
+      }
+      const name = item?.name || item?.range || '';
+      return {
+        id: item?.id || `age-${idx}`,
+        name,
+        range: item?.range || '',
+        description: item?.description || '',
+      };
+    })
+    .filter((item) => item.name);
+}
+
+function buildZones(country?: string, region?: string, zone?: string) {
+  if (!country && !region && !zone) return undefined;
+  return [
+    {
+      id: 'zone-1',
+      name: zone || '',
+      description: '',
+      region: {
+        id: 'region-1',
+        name: region || '',
+        country: { id: 'country-1', name: country || '' },
+      },
+    },
+  ];
 }
 
 export function mapBackendTrainingToCanvas(t: any): any {
-  const objectives = (t.trainingProfile?.objectives || []).map((o: any, idx: number) => ({
-    id: o.id || `obj-${idx}`,
-    definition: typeof o === 'string' ? o : o.definition || '',
-  }));
+  const objectives = (t.trainingProfile?.objectives || t.objectives?.specificObjectives || []).map(
+    (o: any, idx: number) => ({
+      id: o.id || `obj-${idx}`,
+      definition: typeof o === 'string' ? o : o.definition || '',
+    })
+  );
+  const trainingTags = toNamedItems(t.trainingTags || t.training_tags);
+  const zones =
+    hasValue(t.zones) ? t.zones : buildZones(t.country || t.countryName, t.region || t.regionName, t.zone || t.zoneName);
+  const rawTrainingType = t.trainingType || t.training_type;
+  const trainingType = hasValue(rawTrainingType)
+    ? typeof rawTrainingType === 'string'
+      ? { id: 'training-type', name: rawTrainingType, description: '' }
+      : rawTrainingType
+    : undefined;
 
   return {
     training: {
@@ -55,27 +151,127 @@ export function mapBackendTrainingToCanvas(t: any): any {
       deliveryMethod: t.deliveryMethod || 'BLENDED',
       duration: t.duration ?? 4,
       durationType: t.durationType || 'WEEKS',
-      totalParticipants: t.totalParticipants ?? 0,
+      totalParticipants: t.totalParticipants ?? t.total_participants ?? 0,
       attendanceRequirementPercentage: t.attendanceRequirementPercentage ?? 80,
       assessmentResultPercentage: t.assessmentResultPercentage ?? 70,
-      trainingType: { name: 'Curriculum Builder Training' },
+      trainingType,
+      trainingTags,
+      zones,
+      startDate: t.startDate || t.start_date || '',
+      endDate: t.endDate || t.end_date || '',
+      genderPercentages: t.genderPercentages || t.gender_percentages || [],
+      ageGroups: toAgeGroups(t.ageGroups || t.age_groups),
+      economicBackgrounds: toNamedItems(t.economicBackgrounds || t.economic_backgrounds),
+      academicQualifications: toNamedItems(t.academicQualifications || t.academic_qualifications),
+      trainingPurposes: toNamedItems(t.trainingPurposes || t.training_purposes),
+      certificateDescription: t.certificateDescription ?? t.certificate_description ?? '',
     },
     trainingProfile: {
+      ...(t.trainingProfile || {}),
       scope: t.trainingProfile?.scope || '',
       professionalBackground: t.trainingProfile?.professionalBackground || '',
       objectives,
-      attendanceRequirementPercentage: t.attendanceRequirementPercentage ?? 80,
-      assessmentResultPercentage: t.assessmentResultPercentage ?? 70,
+      attendanceRequirementPercentage:
+        t.trainingProfile?.attendanceRequirementPercentage ?? t.attendanceRequirementPercentage ?? 80,
+      assessmentResultPercentage:
+        t.trainingProfile?.assessmentResultPercentage ?? t.assessmentResultPercentage ?? 70,
     },
     audienceProfile: {
-      learnerLevel: t.audienceProfile?.learnerLevel || { name: 'Intermediate' },
+      ...(t.audienceProfile || {}),
+      learnerLevel: t.audienceProfile?.learnerLevel || { name: t.learner_level || 'Intermediate' },
       certifications: t.audienceProfile?.certifications || 'None',
       licenses: t.audienceProfile?.licenses || 'None',
+    },
+    objectives: {
+      generalObjective:
+        t.objectives?.generalObjective ||
+        (hasValue(t.objectives?.general_objective) ? { id: 'general-objective', definition: t.objectives.general_objective } : null),
+      specificObjectives: objectives,
     },
     modules: t.modules || [],
     contents: t.contents || [],
     assessments: t.assessments || [],
     surveys: t.surveys || [],
+  };
+}
+
+/**
+ * When the backend returns a freshly created training, some Overview fields
+ * may not be echoed back yet. Fill any gaps with the values the user entered
+ * in the create flow so the Overview tab renders immediately.
+ */
+function applyBasicsToCanvas(mapped: any, input: TrainingBasics): any {
+  const training = { ...(mapped.training || {}) };
+
+  if (hasValue(input.training_tags)) {
+    training.trainingTags = toNamedItems(input.training_tags);
+  }
+  if (input.country || input.region || input.zone) {
+    if (!hasValue(training.zones)) {
+      training.zones = buildZones(input.country, input.region, input.zone);
+    }
+  }
+  if (hasValue(input.start_date) && !training.startDate) training.startDate = input.start_date;
+  if (hasValue(input.end_date) && !training.endDate) training.endDate = input.end_date;
+  if (hasValue(input.training_type)) {
+    training.trainingType = {
+      ...(training.trainingType || {}),
+      id: training.trainingType?.id || 'training-type',
+      name: input.training_type,
+      description: training.trainingType?.description || '',
+    };
+  }
+  if (hasValue(input.total_participants) && !training.totalParticipants) {
+    training.totalParticipants = input.total_participants;
+  }
+  if (hasValue(input.gender_percentages) && !hasValue(training.genderPercentages)) {
+    training.genderPercentages = input.gender_percentages;
+  }
+  if (hasValue(input.age_groups) && !hasValue(training.ageGroups)) {
+    training.ageGroups = toAgeGroups(input.age_groups);
+  }
+  if (hasValue(input.economic_backgrounds) && !hasValue(training.economicBackgrounds)) {
+    training.economicBackgrounds = toNamedItems(input.economic_backgrounds);
+  }
+  if (hasValue(input.academic_qualifications) && !hasValue(training.academicQualifications)) {
+    training.academicQualifications = toNamedItems(input.academic_qualifications);
+  }
+  if (hasValue(input.training_purposes) && !hasValue(training.trainingPurposes)) {
+    training.trainingPurposes = toNamedItems(input.training_purposes);
+  }
+  if (hasValue(input.certificate_description) && !training.certificateDescription) {
+    training.certificateDescription = input.certificate_description;
+  }
+
+  const trainingProfile = { ...(mapped.trainingProfile || {}) };
+  if (hasValue(input.scope) && !trainingProfile.scope) trainingProfile.scope = input.scope;
+  if (hasValue(input.professional_background) && !trainingProfile.professionalBackground) {
+    trainingProfile.professionalBackground = input.professional_background;
+  }
+  if (!hasValue(trainingProfile.attendanceRequirementPercentage)) {
+    trainingProfile.attendanceRequirementPercentage = input.attendance_requirement_percentage;
+  }
+  if (!hasValue(trainingProfile.assessmentResultPercentage)) {
+    trainingProfile.assessmentResultPercentage = input.assessment_result_percentage;
+  }
+  const specificObjectives = (input.objectives || []).map((definition, idx) => ({
+    id: `obj-${idx}`,
+    definition,
+  }));
+  if (!hasValue(trainingProfile.objectives) && specificObjectives.length > 0) {
+    trainingProfile.objectives = specificObjectives;
+  }
+
+  const objectives = { ...(mapped.objectives || {}) };
+  if (!hasValue(objectives.specificObjectives) && specificObjectives.length > 0) {
+    objectives.specificObjectives = specificObjectives;
+  }
+
+  return {
+    ...mapped,
+    training,
+    trainingProfile,
+    objectives,
   };
 }
 
@@ -133,7 +329,7 @@ export async function createTraining(input: TrainingBasics): Promise<any> {
     throw new Error(err?.message || err?.detail || `Failed to create training (${res.status})`);
   }
   const json = await res.json();
-  return mapBackendTrainingToCanvas(json.training);
+  return applyBasicsToCanvas(mapBackendTrainingToCanvas(json.training), input);
 }
 
 export async function saveTrainingModules(trainingId: string, modules: any[]): Promise<any[]> {
