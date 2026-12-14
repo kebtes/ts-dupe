@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { TrainingData } from '../../types';
 import { ChevronDown, MoreVertical, Plus, BookOpen, Sparkles, RefreshCw, Layers } from 'lucide-react';
 import { generateTabDraft, getCachedDraft, TabDraftResponse, ModuleDraftData } from '../../api/tabs';
+import { resolveOverviewContext } from '../../workspace/overview';
 import { AiDraftCard, AiErrorBanner } from '../ui/AiDraftCard';
 
 interface ModuleTabProps {
@@ -72,7 +73,12 @@ export const ModuleTab: React.FC<ModuleTabProps> = ({
     setIsGenerating(true);
     setErrorMessage(null);
     try {
-      const response = await generateTabDraft<ModuleDraftData>('module', trainingId);
+      const response = await generateTabDraft<ModuleDraftData>(
+        'module',
+        trainingId,
+        undefined,
+        resolveOverviewContext(trainingId, data)
+      );
       setAiDraft(response);
     } catch (err: any) {
       setErrorMessage(err.message || 'AI model unavailable. Try again in a moment.');

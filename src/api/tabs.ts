@@ -1,5 +1,7 @@
 // src/api/tabs.ts
 
+import type { WorkspaceOverview } from '../workspace/overview';
+
 const API_BASE = (import.meta as any).env?.VITE_API_BASE || 'http://127.0.0.1:8002';
 const COMPANY_ID = (import.meta as any).env?.VITE_COMPANY_ID || '816e9eab-f109-4de2-b7aa-154f8cb2ac67';
 const USER_ROLE = (import.meta as any).env?.VITE_USER_ROLE || 'admin';
@@ -406,7 +408,8 @@ export async function generateTabDraft<T = any>(
     title?: string;
     name?: string;
     description?: string;
-  }
+  },
+  overviewContext?: WorkspaceOverview
 ): Promise<TabDraftResponse<T>> {
   try {
     const controller = new AbortController();
@@ -425,6 +428,9 @@ export async function generateTabDraft<T = any>(
         name: (target as any).name,
         description: (target as any).description,
       };
+    }
+    if (overviewContext && Object.keys(overviewContext).length > 0) {
+      payload.overview_context = overviewContext;
     }
 
     const response = await fetch(`${API_BASE}/v1/training-tabs/${tab}`, {
@@ -537,6 +543,7 @@ export interface DesignerCopilotRequest {
   selected_option_id?: string;
   current_draft?: any;
   conversation_history?: Array<{ role: string; content: string }>;
+  overview_context?: WorkspaceOverview;
 }
 
 export interface DesignerCopilotResponse {

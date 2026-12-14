@@ -20,6 +20,7 @@ import {
   DesignerCopilotResponse,
 } from '../../api/tabs';
 import { TabType, TrainingData } from '../../types';
+import { resolveOverviewContext } from '../../workspace/overview';
 
 interface ChatMessage {
   id: string;
@@ -175,6 +176,7 @@ export const CurriculumCopilot: React.FC<CurriculumCopilotProps> = ({
       const response = await sendDesignerCopilotTurn({
         training_id: trainingId,
         tab: backendTabName,
+        overview_context: resolveOverviewContext(trainingId, trainingData),
       });
 
       const welcomeMsg: ChatMessage = {
@@ -269,6 +271,7 @@ export const CurriculumCopilot: React.FC<CurriculumCopilotProps> = ({
         selected_option_id: selectedOptionId || undefined,
         current_draft: selectedOptionId ? undefined : currentDraft,
         conversation_history: history,
+        overview_context: resolveOverviewContext(trainingId, trainingData),
       });
 
       let displayMessage = response.message || '';

@@ -8,6 +8,11 @@ import {
   LearnerLevel,
   TrainingBasics,
 } from '../api/trainings';
+import {
+  mergeOverviewIntoCanvas,
+  rememberWorkspaceOverview,
+  type WorkspaceOverview,
+} from '../workspace/overview';
 
 interface NewTrainingModalProps {
   isOpen: boolean;
@@ -137,22 +142,16 @@ export const NewTrainingModal: React.FC<NewTrainingModalProps> = ({
     setIsCreating(true);
     setError(null);
     try {
-      const created = await createTraining({
+      // Overview values are persisted with the training and also cached in the
+      // workspace so the next AI generation can use them immediately.
+      const overview: WorkspaceOverview = {
         title: title.trim(),
         rationale: rationale.trim(),
-        executive_summary: basics?.executive_summary || rationale.trim(),
+        executive_summary: (basics?.executive_summary || rationale.trim()).trim(),
         scope,
-        professional_background: basics?.professional_background || '',
         delivery_method: deliveryMethod,
         duration: Number(duration) || 4,
         duration_type: durationType,
-        attendance_requirement_percentage: basics?.attendance_requirement_percentage ?? 80,
-        assessment_result_percentage: basics?.assessment_result_percentage ?? 70,
-        objectives,
-        learner_level: (basics?.learner_level || 'Intermediate') as LearnerLevel,
-        certifications: basics?.certifications || 'None',
-        licenses: basics?.licenses || 'None',
-        // Overview fields
         training_tags: splitList(trainingTags),
         country: country.trim(),
         region: region.trim(),
@@ -169,9 +168,29 @@ export const NewTrainingModal: React.FC<NewTrainingModalProps> = ({
         economic_backgrounds: splitList(economicBackgrounds),
         academic_qualifications: splitList(academicQualifications),
         training_purposes: splitList(trainingPurposes),
-        certificate_description: certificateDescription.trim(),
+        certificate_description: certificateDescription.trim() || undefined,
+      };
+
+      const created = await createTraining({
+        ...overview,
+        title: title.trim(),
+        rationale: rationale.trim(),
+        executive_summary: basics?.executive_summary || rationale.trim(),
+        scope,
+        professional_background: basics?.professional_background || '',
+        delivery_method: deliveryMethod,
+        duration: Number(duration) || 4,
+        duration_type: durationType,
+        attendance_requirement_percentage: basics?.attendance_requirement_percentage ?? 80,
+        assessment_result_percentage: basics?.assessment_result_percentage ?? 70,
+        objectives,
+        learner_level: (basics?.learner_level || 'Intermediate') as LearnerLevel,
+        certifications: basics?.certifications || 'None',
+        licenses: basics?.licenses || 'None',
       });
-      onCreated(created);
+      const canvas = mergeOverviewIntoCanvas(created, overview);
+      rememberWorkspaceOverview(canvas.training.id, overview);
+      onCreated(canvas);
       onClose();
     } catch (err: any) {
       setError(err.message || 'Failed to create training.');

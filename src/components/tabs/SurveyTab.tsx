@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { TrainingData } from '../../types';
 import { ClipboardList, Plus, Eye, Edit2, Sparkles, RefreshCw, CheckCircle2, ChevronDown, ChevronUp, HelpCircle } from 'lucide-react';
 import { generateTabDraft, getCachedDraft, TabDraftResponse, SurveyDraftData } from '../../api/tabs';
+import { resolveOverviewContext } from '../../workspace/overview';
 import { AiDraftCard, AiErrorBanner } from '../ui/AiDraftCard';
 
 interface SurveyTabProps {
@@ -90,7 +91,12 @@ export const SurveyTab: React.FC<SurveyTabProps> = ({
     setIsGenerating(true);
     setErrorMessage(null);
     try {
-      const response = await generateTabDraft<SurveyDraftData>('survey', trainingId);
+      const response = await generateTabDraft<SurveyDraftData>(
+        'survey',
+        trainingId,
+        undefined,
+        resolveOverviewContext(trainingId, data)
+      );
       setAiDraft(response);
     } catch (err: any) {
       setErrorMessage(err.message || 'AI model unavailable. Try again in a moment.');

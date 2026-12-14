@@ -18,6 +18,10 @@ import {
   saveTrainingModules,
   type TrainingSummary,
 } from './api/trainings';
+import {
+  buildOverviewContext,
+  rememberWorkspaceOverview,
+} from './workspace/overview';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabType>('overview');
@@ -38,7 +42,10 @@ export function App() {
   const handleSelectTraining = async (trainingId: string) => {
     try {
       const loaded = await getTrainingDetail(trainingId);
+      // Overview values are persisted now; the server copy is authoritative.
+      // Refresh the transient AI context cache from it.
       setData(loaded);
+      rememberWorkspaceOverview(trainingId, buildOverviewContext(loaded));
       setSuggestedDrafts({});
       setActiveTab('overview');
     } catch (err) {
@@ -50,6 +57,10 @@ export function App() {
     setData(createdData);
     setSuggestedDrafts({});
     setActiveTab('overview');
+    rememberWorkspaceOverview(
+      createdData.training.id,
+      buildOverviewContext(createdData)
+    );
     const summary: TrainingSummary = {
       id: createdData.training.id,
       title: createdData.training.title,
@@ -242,7 +253,7 @@ export function App() {
   const renderTabContent = () => {
     switch (activeTab) {
       case 'overview':
-        return <OverviewTab data={data} />;
+        return <OverviewTab data={data} onUpdateData={setData} />;
       case 'training_profile':
         return (
           <TrainingProfileTab
@@ -294,7 +305,7 @@ export function App() {
       case 'content':
         return <ContentTab data={data} onUpdateData={setData} />;
       default:
-        return <OverviewTab data={data} />;
+        return <OverviewTab data={data} onUpdateData={setData} />;
     }
   };
 

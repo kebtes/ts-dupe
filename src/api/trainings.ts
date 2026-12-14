@@ -38,8 +38,7 @@ export interface TrainingBasics {
   learner_level: LearnerLevel;
   certifications: string;
   licenses: string;
-  // Fields surfaced on the Overview page. They are optional so existing
-  // callers keep working, but the create-training flow always sends them.
+  // Fields optionally returned by the AI basics suggester.
   training_tags?: string[];
   country?: string;
   region?: string;
@@ -54,6 +53,29 @@ export interface TrainingBasics {
   academic_qualifications?: string[];
   training_purposes?: string[];
   certificate_description?: string;
+}
+
+/**
+ * Create Training now persists all 14 Overview fields together with the basic
+ * fields. The same values are also sent as AI generation context.
+ */
+export type CreateTrainingPayload = TrainingBasics;
+
+export interface TrainingOverviewPayload {
+  training_tags?: string[];
+  country?: string | null;
+  region?: string | null;
+  zone?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  training_type?: string | null;
+  total_participants?: number | null;
+  gender_percentages?: Array<{ gender: string; percentage: number }>;
+  age_groups?: string[];
+  economic_backgrounds?: string[];
+  academic_qualifications?: string[];
+  training_purposes?: string[];
+  certificate_description?: string | null;
 }
 
 type NamedItem = { id: string; name: string; description: string };
@@ -196,83 +218,38 @@ export function mapBackendTrainingToCanvas(t: any): any {
 }
 
 /**
- * When the backend returns a freshly created training, some Overview fields
- * may not be echoed back yet. Fill any gaps with the values the user entered
- * in the create flow so the Overview tab renders immediately.
+ * Turn the backend's structured validation payload into a readable message.
+ * FastAPI returns `errors: [{loc, msg, type}]`; the service wraps the same
+ * shape in its standard error body. Unknown fields never reach the UI as a
+ * bare "Failed to create training (422)".
  */
-function applyBasicsToCanvas(mapped: any, input: TrainingBasics): any {
-  const training = { ...(mapped.training || {}) };
+export function formatValidationErrors(err: any, fallback: string): string {
+  const details: any[] = [];
+  if (Array.isArray(err?.errors)) details.push(...err.errors);
+  if (Array.isArray(err?.detail)) details.push(...err.detail);
 
-  if (hasValue(input.training_tags)) {
-    training.trainingTags = toNamedItems(input.training_tags);
-  }
-  if (input.country || input.region || input.zone) {
-    if (!hasValue(training.zones)) {
-      training.zones = buildZones(input.country, input.region, input.zone);
-    }
-  }
-  if (hasValue(input.start_date) && !training.startDate) training.startDate = input.start_date;
-  if (hasValue(input.end_date) && !training.endDate) training.endDate = input.end_date;
-  if (hasValue(input.training_type)) {
-    training.trainingType = {
-      ...(training.trainingType || {}),
-      id: training.trainingType?.id || 'training-type',
-      name: input.training_type,
-      description: training.trainingType?.description || '',
-    };
-  }
-  if (hasValue(input.total_participants) && !training.totalParticipants) {
-    training.totalParticipants = input.total_participants;
-  }
-  if (hasValue(input.gender_percentages) && !hasValue(training.genderPercentages)) {
-    training.genderPercentages = input.gender_percentages;
-  }
-  if (hasValue(input.age_groups) && !hasValue(training.ageGroups)) {
-    training.ageGroups = toAgeGroups(input.age_groups);
-  }
-  if (hasValue(input.economic_backgrounds) && !hasValue(training.economicBackgrounds)) {
-    training.economicBackgrounds = toNamedItems(input.economic_backgrounds);
-  }
-  if (hasValue(input.academic_qualifications) && !hasValue(training.academicQualifications)) {
-    training.academicQualifications = toNamedItems(input.academic_qualifications);
-  }
-  if (hasValue(input.training_purposes) && !hasValue(training.trainingPurposes)) {
-    training.trainingPurposes = toNamedItems(input.training_purposes);
-  }
-  if (hasValue(input.certificate_description) && !training.certificateDescription) {
-    training.certificateDescription = input.certificate_description;
+  const seen = new Set<string>();
+  const messages: string[] = [];
+  for (const detail of details) {
+    if (!detail || typeof detail !== 'object') continue;
+    const raw = String(detail.msg || detail.message || '').trim();
+    if (!raw) continue;
+    const message = raw.replace(/^Value error,\s*/i, '');
+    const location = Array.isArray(detail.loc)
+      ? detail.loc.filter((part: any) => !['body', 'query', 'path'].includes(part))
+      : [];
+    const field = location
+      .filter((part: any) => typeof part === 'string')
+      .map((part: string) => part.replace(/_/g, ' '))
+      .join(' → ');
+    const line = field ? `${field}: ${message}` : message;
+    if (seen.has(line)) continue;
+    seen.add(line);
+    messages.push(line);
   }
 
-  const trainingProfile = { ...(mapped.trainingProfile || {}) };
-  if (hasValue(input.scope) && !trainingProfile.scope) trainingProfile.scope = input.scope;
-  if (hasValue(input.professional_background) && !trainingProfile.professionalBackground) {
-    trainingProfile.professionalBackground = input.professional_background;
-  }
-  if (!hasValue(trainingProfile.attendanceRequirementPercentage)) {
-    trainingProfile.attendanceRequirementPercentage = input.attendance_requirement_percentage;
-  }
-  if (!hasValue(trainingProfile.assessmentResultPercentage)) {
-    trainingProfile.assessmentResultPercentage = input.assessment_result_percentage;
-  }
-  const specificObjectives = (input.objectives || []).map((definition, idx) => ({
-    id: `obj-${idx}`,
-    definition,
-  }));
-  if (!hasValue(trainingProfile.objectives) && specificObjectives.length > 0) {
-    trainingProfile.objectives = specificObjectives;
-  }
-
-  const objectives = { ...(mapped.objectives || {}) };
-  if (!hasValue(objectives.specificObjectives) && specificObjectives.length > 0) {
-    objectives.specificObjectives = specificObjectives;
-  }
-
-  return {
-    ...mapped,
-    training,
-    trainingProfile,
-    objectives,
-  };
+  if (messages.length > 0) return messages.join('; ');
+  return String(err?.message || err?.detail || fallback);
 }
 
 export async function listTrainings(): Promise<TrainingSummary[]> {
@@ -318,7 +295,7 @@ export async function suggestTrainingBasics(input: {
   return json.data;
 }
 
-export async function createTraining(input: TrainingBasics): Promise<any> {
+export async function createTraining(input: CreateTrainingPayload): Promise<any> {
   const res = await fetch(`${API_BASE}/v1/trainings`, {
     method: 'POST',
     headers: DEFAULT_HEADERS,
@@ -326,10 +303,29 @@ export async function createTraining(input: TrainingBasics): Promise<any> {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message || err?.detail || `Failed to create training (${res.status})`);
+    throw new Error(formatValidationErrors(err, `Failed to create training (${res.status})`));
   }
   const json = await res.json();
-  return applyBasicsToCanvas(mapBackendTrainingToCanvas(json.training), input);
+  return mapBackendTrainingToCanvas(json.training);
+}
+
+export async function updateTrainingOverview(
+  trainingId: string,
+  input: TrainingOverviewPayload
+): Promise<any> {
+  const res = await fetch(`${API_BASE}/v1/trainings/${encodeURIComponent(trainingId)}`, {
+    method: 'PATCH',
+    headers: DEFAULT_HEADERS,
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(
+      formatValidationErrors(err, `Failed to save training Overview (${res.status})`)
+    );
+  }
+  const json = await res.json();
+  return mapBackendTrainingToCanvas(json.training);
 }
 
 export async function saveTrainingModules(trainingId: string, modules: any[]): Promise<any[]> {

@@ -3,6 +3,7 @@ import { TrainingData } from '../../types';
 import { AccordionItem, AccordionGroup } from '../ui/Accordion';
 import { Sparkles, RefreshCw, Pencil, Check, X } from 'lucide-react';
 import { generateTabDraft, getCachedDraft, TabDraftResponse, TrainingProfileDraftData } from '../../api/tabs';
+import { resolveOverviewContext } from '../../workspace/overview';
 import { AiDraftCard, AiErrorBanner } from '../ui/AiDraftCard';
 
 interface TrainingProfileTabProps {
@@ -173,7 +174,12 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
     setIsGenerating(true);
     setErrorMessage(null);
     try {
-      const response = await generateTabDraft<TrainingProfileDraftData>('training-profile', trainingId);
+      const response = await generateTabDraft<TrainingProfileDraftData>(
+        'training-profile',
+        trainingId,
+        undefined,
+        resolveOverviewContext(trainingId, data)
+      );
       setAiDraft(response);
     } catch (err: any) {
       setErrorMessage(err.message || 'AI model unavailable. Try again in a moment.');

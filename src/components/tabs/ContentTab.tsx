@@ -3,6 +3,7 @@ import { TrainingData } from '../../types';
 import { Plus, Search, FileText, ExternalLink, CheckCircle, Clock, Sparkles, RefreshCw } from 'lucide-react';
 import { generateTabDraft, ContentDescriptionDraftData } from '../../api/tabs';
 import { saveTrainingContent } from '../../api/trainings';
+import { resolveOverviewContext } from '../../workspace/overview';
 
 interface ContentTabProps {
   data: TrainingData;
@@ -125,7 +126,8 @@ export const ContentTab: React.FC<ContentTabProps> = ({ data, onUpdateData }) =>
       const response = await generateTabDraft<ContentDescriptionDraftData>(
         'content-description',
         trainingId,
-        targetPayload
+        targetPayload,
+        resolveOverviewContext(trainingId, data)
       );
 
       // Discard stale out-of-order response if user picked another module

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { TrainingData } from '../../types';
 import { Plus, MoreVertical, Eye, CheckCircle2, Sparkles, RefreshCw, HelpCircle, X } from 'lucide-react';
 import { generateTabDraft, getCachedDraft, TabDraftResponse, AssessmentDraftData } from '../../api/tabs';
+import { resolveOverviewContext } from '../../workspace/overview';
 import { AiDraftCard, AiErrorBanner } from '../ui/AiDraftCard';
 
 interface AssessmentTabProps {
@@ -65,7 +66,12 @@ export const AssessmentTab: React.FC<AssessmentTabProps> = ({
     setIsGenerating(true);
     setErrorMessage(null);
     try {
-      const response = await generateTabDraft<AssessmentDraftData>('assessment', trainingId);
+      const response = await generateTabDraft<AssessmentDraftData>(
+        'assessment',
+        trainingId,
+        undefined,
+        resolveOverviewContext(trainingId, data)
+      );
       setAiDraft(response);
     } catch (err: any) {
       setErrorMessage(err.message || 'AI model unavailable. Try again in a moment.');
