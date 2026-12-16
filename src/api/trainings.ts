@@ -385,3 +385,62 @@ export async function saveTrainingContent(
   const json = await res.json();
   return json.content;
 }
+
+export interface SaveTrainingProfilePayload {
+  scope: string;
+  professional_background: string;
+  attendance_requirement_percentage: number;
+  assessment_result_percentage: number;
+  keywords: string[];
+  alignment_standards: string[];
+  delivery_tools: string[];
+  tech_requirements: string[];
+  prior_knowledge: string[];
+  learning_styles: string[];
+  objectives: string[];
+}
+
+export async function saveTrainingProfile(
+  trainingId: string,
+  input: SaveTrainingProfilePayload
+): Promise<any> {
+  const res = await fetch(`${API_BASE}/v1/trainings/${encodeURIComponent(trainingId)}/profile`, {
+    method: 'POST',
+    headers: DEFAULT_HEADERS,
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(formatValidationErrors(err, `Failed to save training profile (${res.status})`));
+  }
+  const json = await res.json();
+  return json.training_profile;
+}
+
+export interface SaveAudienceProfilePayload {
+  learner_level: string;
+  education_level: string;
+  language: string;
+  work_experience: string;
+  certifications: string;
+  licenses: string;
+  specific_courses: string[];
+  specific_prerequisites: string[];
+}
+
+export async function saveAudienceProfile(
+  trainingId: string,
+  input: SaveAudienceProfilePayload
+): Promise<any> {
+  const res = await fetch(`${API_BASE}/v1/trainings/${encodeURIComponent(trainingId)}/audience-profile`, {
+    method: 'POST',
+    headers: DEFAULT_HEADERS,
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(formatValidationErrors(err, `Failed to save audience profile (${res.status})`));
+  }
+  const json = await res.json();
+  return json.audience_profile;
+}

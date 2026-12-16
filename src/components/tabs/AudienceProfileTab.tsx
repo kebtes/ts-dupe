@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { TrainingData } from '../../types';
 import { AccordionItem, AccordionGroup } from '../ui/Accordion';
-import { Check, Pencil, Sparkles, X } from 'lucide-react';
+import { Check, Pencil, Sparkles, X, Loader2 } from 'lucide-react';
 import { AiDraftCard } from '../ui/AiDraftCard';
+import { saveAudienceProfile } from '../../api/trainings';
 
 interface AudienceProfileTabProps {
   data: TrainingData;
@@ -73,6 +74,8 @@ export const AudienceProfileTab: React.FC<AudienceProfileTabProps> = ({ data, on
 
   const [isEditing, setIsEditing] = useState(false);
   const [form, setForm] = useState<AudienceFormState>(() => buildAudienceForm());
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (suggestedDraft && typeof suggestedDraft === 'object') {
@@ -124,9 +127,29 @@ export const AudienceProfileTab: React.FC<AudienceProfileTabProps> = ({ data, on
     };
   };
 
-  const handleSave = () => {
-    onUpdateData?.({ ...data, audienceProfile: buildUpdatedAudienceProfile({}) });
-    setIsEditing(false);
+  const handleSave = async () => {
+    const updated = buildUpdatedAudienceProfile({});
+    const trainingId = (data as any)?.training?.id;
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      await saveAudienceProfile(trainingId, {
+        learner_level: updated?.learnerLevel?.name || form.learnerLevel || 'Beginner',
+        education_level: updated?.educationLevel?.name || '',
+        language: updated?.language?.name || '',
+        work_experience: updated?.workExperience?.name || '',
+        certifications: (updated?.certifications || 'None').toString(),
+        licenses: (updated?.licenses || 'None').toString(),
+        specific_courses: (updated?.specificCourses || []).map((c: any) => typeof c === 'string' ? c : c?.name).filter(Boolean),
+        specific_prerequisites: (updated?.specificPrerequisites || []).map((p: any) => typeof p === 'string' ? p : p?.name).filter(Boolean),
+      });
+      onUpdateData?.({ ...data, audienceProfile: updated });
+      setIsEditing(false);
+    } catch (err: any) {
+      setSaveError(err.message || 'Failed to save Audience Profile.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleApplyDraft = () => {
@@ -159,10 +182,11 @@ export const AudienceProfileTab: React.FC<AudienceProfileTabProps> = ({ data, on
               </button>
               <button
                 onClick={handleSave}
-                className="bg-brand hover:bg-blue-700 text-white px-4 py-2.5 rounded-md text-sm font-semibold flex items-center justify-center gap-2 transition-all shadow-sm"
+                disabled={isSaving}
+                className="bg-brand hover:bg-blue-700 text-white px-4 py-2.5 rounded-md text-sm font-semibold flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-50"
               >
-                <Check className="w-4 h-4" />
-                <span>Save Changes</span>
+                {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                <span>{isSaving ? 'Saving...' : 'Save Changes'}</span>
               </button>
             </>
           ) : (
@@ -185,6 +209,10 @@ export const AudienceProfileTab: React.FC<AudienceProfileTabProps> = ({ data, on
           )}
         </div>
       </div>
+
+      {saveError && (
+        <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{saveError}</div>
+      )}
 
       {aiDraft && (
         <div className="mb-4">

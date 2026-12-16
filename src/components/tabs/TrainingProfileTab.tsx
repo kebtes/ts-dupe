@@ -5,6 +5,7 @@ import { Sparkles, RefreshCw, Pencil, Check, X } from 'lucide-react';
 import { generateTabDraft, getCachedDraft, TabDraftResponse, TrainingProfileDraftData } from '../../api/tabs';
 import { resolveOverviewContext } from '../../workspace/overview';
 import { AiDraftCard, AiErrorBanner } from '../ui/AiDraftCard';
+import { saveTrainingProfile } from '../../api/trainings';
 
 interface TrainingProfileTabProps {
   data: TrainingData;
@@ -139,6 +140,8 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
   };
 
   const [form, setForm] = useState<ProfileFormState>(() => buildProfileForm());
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Keep the scope in sync when a different training is loaded or AI applies a draft.
   useEffect(() => {
@@ -252,7 +255,7 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
     setErrorMessage(null);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const tp = trainingProfile || {};
     const updatedTrainingProfile = {
       ...tp,
@@ -294,13 +297,40 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
       definition,
     }));
 
-    setCurrentScope(updatedTrainingProfile.scope);
-    onUpdateData?.({
-      ...data,
-      trainingProfile: updatedTrainingProfile,
-      objectives: { ...(objectives || {}), generalObjective, specificObjectives },
-    });
-    setIsEditing(false);
+    const objectivesList = specificObjectives.map((o: any) => o.definition).filter(Boolean);
+    if (generalObjective?.definition) objectivesList.unshift(generalObjective.definition);
+
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      await saveTrainingProfile(trainingId, {
+        scope: updatedTrainingProfile.scope || '',
+        professional_background: updatedTrainingProfile.professionalBackground || '',
+        attendance_requirement_percentage: Number(updatedTrainingProfile.attendanceRequirementPercentage) || 0,
+        assessment_result_percentage: Number(updatedTrainingProfile.assessmentResultPercentage) || 0,
+        keywords: updatedTrainingProfile.keywords || [],
+        alignment_standards: (updatedTrainingProfile.alignmentsWithStandard || []).map((x: any) => x.name).filter(Boolean),
+        delivery_tools: (updatedTrainingProfile.deliveryTools || []).map((x: any) => x.name).filter(Boolean),
+        tech_requirements: [
+          ...(updatedTrainingProfile.learnerTechnologicalRequirements || []),
+          ...(updatedTrainingProfile.instructorTechnologicalRequirements || []),
+        ].map((x: any) => x.name).filter(Boolean),
+        prior_knowledge: updatedTrainingProfile.priorKnowledgeList || [],
+        learning_styles: (updatedTrainingProfile.learnerStylePreferences || []).map((x: any) => x.name).filter(Boolean),
+        objectives: objectivesList,
+      });
+      setCurrentScope(updatedTrainingProfile.scope);
+      onUpdateData?.({
+        ...data,
+        trainingProfile: updatedTrainingProfile,
+        objectives: { ...(objectives || {}), generalObjective, specificObjectives },
+      });
+      setIsEditing(false);
+    } catch (err: any) {
+      setSaveError(err.message || 'Failed to save Training Profile.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
