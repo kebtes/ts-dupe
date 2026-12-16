@@ -195,13 +195,12 @@ export function mergeOverviewIntoCanvas(canvas: any, overview: WorkspaceOverview
     ];
   }
 
-  const trainingProfile = { ...(canvas?.trainingProfile || {}) };
-  if (overview.scope) trainingProfile.scope = overview.scope;
-
+  // Note: no Training Profile / Audience Profile values are merged here.
+  // Creation fills the Overview only; profiles stay empty on the canvas
+  // until they are generated or edited from their tabs.
   return {
     ...canvas,
     training,
-    trainingProfile,
   };
 }
 

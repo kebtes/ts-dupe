@@ -5,7 +5,6 @@ import {
   suggestTrainingBasics,
   DeliveryMethod,
   DurationType,
-  LearnerLevel,
   TrainingBasics,
 } from '../api/trainings';
 import {
@@ -132,12 +131,11 @@ export const NewTrainingModal: React.FC<NewTrainingModalProps> = ({
       return;
     }
 
-    // Scope, objectives, and the other fields that the Overview page does not
-    // show are still needed by the backend. Reuse the AI draft when available,
-    // otherwise derive sensible values from the Overview fields.
+    // Creation fills the Overview only. Training Profile and Audience
+    // Profile values (scope, objectives, thresholds, learner level, ...)
+    // are intentionally not sent here; both profiles stay empty until they
+    // are generated or edited from their tabs.
     const basics = suggestedBasics;
-    const objectives = basics?.objectives?.length ? basics.objectives : [rationale.trim()];
-    const scope = basics?.scope || rationale.trim();
 
     setIsCreating(true);
     setError(null);
@@ -148,7 +146,6 @@ export const NewTrainingModal: React.FC<NewTrainingModalProps> = ({
         title: title.trim(),
         rationale: rationale.trim(),
         executive_summary: (basics?.executive_summary || rationale.trim()).trim(),
-        scope,
         delivery_method: deliveryMethod,
         duration: Number(duration) || 4,
         duration_type: durationType,
@@ -176,17 +173,9 @@ export const NewTrainingModal: React.FC<NewTrainingModalProps> = ({
         title: title.trim(),
         rationale: rationale.trim(),
         executive_summary: basics?.executive_summary || rationale.trim(),
-        scope,
-        professional_background: basics?.professional_background || '',
         delivery_method: deliveryMethod,
         duration: Number(duration) || 4,
         duration_type: durationType,
-        attendance_requirement_percentage: basics?.attendance_requirement_percentage ?? 80,
-        assessment_result_percentage: basics?.assessment_result_percentage ?? 70,
-        objectives,
-        learner_level: (basics?.learner_level || 'Intermediate') as LearnerLevel,
-        certifications: basics?.certifications || 'None',
-        licenses: basics?.licenses || 'None',
       });
       const canvas = mergeOverviewIntoCanvas(created, overview);
       rememberWorkspaceOverview(canvas.training.id, overview);

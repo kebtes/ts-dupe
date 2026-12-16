@@ -267,7 +267,9 @@ export const AudienceProfileTab: React.FC<AudienceProfileTabProps> = ({ data, on
               <div>
                 <h3 className="text-gray-700 font-medium mb-1">Learner Level:</h3>
                 <p className="text-gray-900 font-semibold text-base">
-                  {audienceProfile?.learnerLevel?.name || 'Advanced'}
+                  {audienceProfile?.learnerLevel?.name || (
+                    <span className="text-gray-400 italic font-normal">Not set yet</span>
+                  )}
                 </p>
                 {audienceProfile?.learnerLevel?.description && (
                   <p className="text-gray-500 text-sm mt-0.5">
@@ -279,7 +281,9 @@ export const AudienceProfileTab: React.FC<AudienceProfileTabProps> = ({ data, on
               <div>
                 <h3 className="text-gray-700 font-medium mb-1">Education Level:</h3>
                 <p className="text-gray-900 font-semibold text-base">
-                  {audienceProfile?.educationLevel?.name || 'Bachelor’s Degree'}
+                  {audienceProfile?.educationLevel?.name || (
+                    <span className="text-gray-400 italic font-normal">Not set yet</span>
+                  )}
                 </p>
                 {audienceProfile?.educationLevel?.description && (
                   <p className="text-gray-500 text-sm mt-0.5 line-clamp-2">
@@ -291,14 +295,19 @@ export const AudienceProfileTab: React.FC<AudienceProfileTabProps> = ({ data, on
               <div>
                 <h3 className="text-gray-700 font-medium mb-1">Language:</h3>
                 <p className="text-gray-900 font-semibold text-base">
-                  {audienceProfile?.language?.name || audienceProfile?.languages?.[0]?.name || 'English'}
+                  {audienceProfile?.language?.name ||
+                    audienceProfile?.languages?.[0]?.name || (
+                      <span className="text-gray-400 italic font-normal">Not set yet</span>
+                    )}
                 </p>
               </div>
 
               <div>
                 <h3 className="text-gray-700 font-medium mb-1">Work Experience:</h3>
                 <p className="text-gray-900 font-semibold text-base">
-                  {audienceProfile?.workExperience?.name || 'No Work Experience'}
+                  {audienceProfile?.workExperience?.name || (
+                    <span className="text-gray-400 italic font-normal">Not set yet</span>
+                  )}
                 </p>
               </div>
             </div>

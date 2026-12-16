@@ -220,7 +220,9 @@ test('workspace Overview values survive navigation between workflow pages', () =
   assert.equal(canvas.training.zones[0].region.country.name, 'Ethiopia');
   assert.equal(canvas.training.genderPercentages[1].percentage, 50);
   assert.equal(canvas.training.certificateDescription, 'Certificate of completion.');
-  assert.equal(canvas.trainingProfile.scope, 'Applied digital skills');
+  // The workspace Overview never touches Training Profile values: the
+  // persisted profile wins, and on a fresh training it stays empty.
+  assert.equal(canvas.trainingProfile.scope, 'Persisted scope');
 });
 
 test('createTraining maps persisted Overview values returned by the server', async () => {

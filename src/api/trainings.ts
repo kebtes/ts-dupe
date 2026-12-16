@@ -27,17 +27,20 @@ export interface TrainingBasics {
   title: string;
   rationale: string;
   executive_summary: string;
-  scope: string;
-  professional_background: string;
   delivery_method: DeliveryMethod;
   duration: number;
   duration_type: DurationType;
-  attendance_requirement_percentage: number;
-  assessment_result_percentage: number;
-  objectives: string[];
-  learner_level: LearnerLevel;
-  certifications: string;
-  licenses: string;
+  // Training Profile / Audience Profile fields. Optional and never sent by
+  // the create flow: creation fills the Overview only, and both profiles
+  // stay empty until they are generated or edited from their tabs.
+  scope?: string;
+  professional_background?: string;
+  attendance_requirement_percentage?: number;
+  assessment_result_percentage?: number;
+  objectives?: string[];
+  learner_level?: LearnerLevel;
+  certifications?: string;
+  licenses?: string;
   // Fields optionally returned by the AI basics suggester.
   training_tags?: string[];
   country?: string;
@@ -174,8 +177,9 @@ export function mapBackendTrainingToCanvas(t: any): any {
       duration: t.duration ?? 4,
       durationType: t.durationType || 'WEEKS',
       totalParticipants: t.totalParticipants ?? t.total_participants ?? 0,
-      attendanceRequirementPercentage: t.attendanceRequirementPercentage ?? 80,
-      assessmentResultPercentage: t.assessmentResultPercentage ?? 70,
+      // No invented threshold defaults: empty stays empty.
+      attendanceRequirementPercentage: t.attendanceRequirementPercentage ?? null,
+      assessmentResultPercentage: t.assessmentResultPercentage ?? null,
       trainingType,
       trainingTags,
       zones,
@@ -194,15 +198,17 @@ export function mapBackendTrainingToCanvas(t: any): any {
       professionalBackground: t.trainingProfile?.professionalBackground || '',
       objectives,
       attendanceRequirementPercentage:
-        t.trainingProfile?.attendanceRequirementPercentage ?? t.attendanceRequirementPercentage ?? 80,
+        t.trainingProfile?.attendanceRequirementPercentage ?? t.attendanceRequirementPercentage,
       assessmentResultPercentage:
-        t.trainingProfile?.assessmentResultPercentage ?? t.assessmentResultPercentage ?? 70,
+        t.trainingProfile?.assessmentResultPercentage ?? t.assessmentResultPercentage,
     },
     audienceProfile: {
       ...(t.audienceProfile || {}),
-      learnerLevel: t.audienceProfile?.learnerLevel || { name: t.learner_level || 'Intermediate' },
-      certifications: t.audienceProfile?.certifications || 'None',
-      licenses: t.audienceProfile?.licenses || 'None',
+      // No invented defaults: an absent profile value stays empty so the
+      // tab reads as unfilled until it is generated or edited.
+      learnerLevel: t.audienceProfile?.learnerLevel || null,
+      certifications: t.audienceProfile?.certifications || null,
+      licenses: t.audienceProfile?.licenses || null,
     },
     objectives: {
       generalObjective:

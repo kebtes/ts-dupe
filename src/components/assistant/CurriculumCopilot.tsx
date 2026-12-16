@@ -241,8 +241,10 @@ export const CurriculumCopilot: React.FC<CurriculumCopilotProps> = ({
           keywords: tp.keywords || [],
           scope: tp.scope || '',
           professional_background: tp.professionalBackground || '',
-          attendance_threshold: tp.attendanceRequirementPercentage ?? 80,
-          assessment_threshold: tp.assessmentResultPercentage ?? 70,
+          // Empty thresholds stay empty so the copilot does not treat an
+          // unfilled profile as if it already had approved values.
+          attendance_threshold: tp.attendanceRequirementPercentage ?? null,
+          assessment_threshold: tp.assessmentResultPercentage ?? null,
           alignment_standards: (tp.alignmentsWithStandard || []).map((a: any) => a?.name || a).filter(Boolean),
           delivery_tools: (tp.deliveryTools || []).map((t: any) => t?.name || t).filter(Boolean),
           tech_requirements: (tp.learnerTechnologicalRequirements || []).map((t: any) => t?.name || t).filter(Boolean),
@@ -253,12 +255,15 @@ export const CurriculumCopilot: React.FC<CurriculumCopilotProps> = ({
       } else if (backendTabName === 'audience-profile' && (trainingData as any).audienceProfile) {
         const ap: any = (trainingData as any).audienceProfile || {};
         currentDraft = {
-          learner_level: ap.learnerLevel || ap.learner_level || 'Beginner',
-          education_level: ap.educationLevel || ap.education_level || '',
+          learner_level:
+            ap.learnerLevel?.name || ap.learnerLevel || ap.learner_level || null,
+          education_level:
+            ap.educationLevel?.name || ap.educationLevel || ap.education_level || '',
           language: ap.language || '',
-          work_experience: ap.workExperience || ap.work_experience || '',
-          certifications: ap.certifications || 'None',
-          licenses: ap.licenses || 'None',
+          work_experience:
+            ap.workExperience?.name || ap.workExperience || ap.work_experience || '',
+          certifications: ap.certifications || null,
+          licenses: ap.licenses || null,
           specific_courses: (ap.specificCourses || ap.specific_courses || []).map((c: any) => c?.name || c).filter(Boolean),
           specific_prerequisites: (ap.specificPrerequisites || ap.specific_prerequisites || []).map((p: any) => p?.name || p).filter(Boolean),
         };

@@ -100,9 +100,10 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
   const { trainingProfile, objectives, training } = data as any;
   const trainingId = training?.id || 'd734b694-0802-4a4a-8a51-eaa693a10abd';
 
+  // No demo fallback: on a freshly created training the profile is empty and
+  // the tab must read as unfilled until it is generated or edited.
   const [currentScope, setCurrentScope] = useState<string>(
-    trainingProfile?.scope ||
-      'The AI/ML Residency Program is a two-month, project-based training program designed to provide participants with practical experience in the end-to-end development, deployment, and optimization of machine learning models and AI systems.'
+    trainingProfile?.scope || ''
   );
 
   const [isGenerating, setIsGenerating] = useState(false);
@@ -444,14 +445,7 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
                 {kw}
               </span>
             )) || (
-              <>
-                <span className="inline-flex items-center px-3 py-1 rounded-md text-sm font-medium bg-[#1D4ED8] text-white">
-                  AI
-                </span>
-                <span className="inline-flex items-center px-3 py-1 rounded-md text-sm font-medium bg-[#1D4ED8] text-white">
-                  ML
-                </span>
-              </>
+              <span className="text-gray-400 italic text-sm">Not set yet</span>
             )}
           </div>
         )}
@@ -484,7 +478,11 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
               />
             ) : (
               <p className="text-gray-600 text-sm md:text-base leading-relaxed whitespace-pre-line">
-                {currentScope}
+                {currentScope || (
+                  <span className="text-gray-400 italic">
+                    Not set yet — generate or edit this section.
+                  </span>
+                )}
               </p>
             )}
           </div>
@@ -506,9 +504,12 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
             ) : (
               <p className="text-gray-600 text-sm md:text-base font-semibold">
                 {trainingProfile?.attendanceRequirementPercentage ||
-                  trainingProfile?.attendanceRequirement ||
-                  80}
-                %
+                trainingProfile?.attendanceRequirement ? (
+                  `${trainingProfile?.attendanceRequirementPercentage ||
+                    trainingProfile?.attendanceRequirement}%`
+                ) : (
+                  <span className="text-gray-400 italic">Not set yet</span>
+                )}
               </p>
             )}
           </div>
@@ -530,9 +531,12 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
             ) : (
               <p className="text-gray-600 text-sm md:text-base font-semibold">
                 {trainingProfile?.assessmentResultPercentage ||
-                  trainingProfile?.assessmentResultRequirement ||
-                  90}
-                %
+                trainingProfile?.assessmentResultRequirement ? (
+                  `${trainingProfile?.assessmentResultPercentage ||
+                    trainingProfile?.assessmentResultRequirement}%`
+                ) : (
+                  <span className="text-gray-400 italic">Not set yet</span>
+                )}
               </p>
             )}
           </div>
@@ -554,8 +558,11 @@ export const TrainingProfileTab: React.FC<TrainingProfileTabProps> = ({
               />
             ) : (
               <p className="text-gray-600 text-sm md:text-base leading-relaxed">
-                {trainingProfile?.professionalBackground ||
-                  'Upon successful completion of Phase 1 of the AI/ML Residency Program, residents will be able to collaborate in engineering teams, build production-grade AI solutions, and deploy machine learning models.'}
+                {trainingProfile?.professionalBackground || (
+                  <span className="text-gray-400 italic">
+                    Not set yet — generate or edit this section.
+                  </span>
+                )}
               </p>
             )}
           </div>
