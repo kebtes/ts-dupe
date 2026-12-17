@@ -40,16 +40,16 @@ const TABS: TabItem[] = [
     activeIcon: '/surveyActive.svg',
   },
   {
-    id: 'assessment',
-    label: 'Assessment',
-    icon: '/assessment.svg',
-    activeIcon: '/assessmentSelected.svg',
-  },
-  {
     id: 'content',
     label: 'Content',
     icon: '/content.svg',
     activeIcon: '/content-active.svg',
+  },
+  {
+    id: 'assessment',
+    label: 'Assessment',
+    icon: '/assessment.svg',
+    activeIcon: '/assessmentSelected.svg',
   },
 ];
 

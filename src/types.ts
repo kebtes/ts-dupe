@@ -111,5 +111,5 @@ export type TabType =
   | 'audience_profile'
   | 'module'
   | 'survey'
-  | 'assessment'
-  | 'content';
+  | 'content'
+  | 'assessment';
